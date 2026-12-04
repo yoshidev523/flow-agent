@@ -59,7 +59,7 @@ Planのpath・revision・digest、任意の実装修正feedback参照、target p
 
 既存規約への軽微な調整はPlanの意味を変えない範囲で判断でき、その理由を監査へ残す。
 新しい正規化feedbackなしにcompletedを再開しない。レビューsourceやFlow stateを直接読んで修正しない。
-push・PR作成は利用者が各操作を明示依頼した場合だけ行う。
+Flowからの委譲では、公開はFlowが担当する。単独利用でのpush・PR作成は利用者が各操作を明示依頼した場合だけ行う。
 
 ## プロジェクト知識の適用
 

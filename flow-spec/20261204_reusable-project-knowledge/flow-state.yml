@@ -1,0 +1,373 @@
+schema_version: flow/flow-state-v2
+feature_id: reusable-project-knowledge
+run_id: run-001
+state_revision: 51
+phase: completed
+state: completed
+artifacts:
+  design:
+    path: artifacts/design.md
+    revision: 2
+    sha256: 89f0dab6416d1309c304e8fa60a529450afdbefadbb494da905ac92f88866cbc
+  plan:
+    path: artifacts/plan.md
+    revision: 2
+    sha256: 98772564240b5b2493082f2907b64d0f8753be197ddfe981a6d99064eb8f9788
+  implement:
+    path: artifacts/implement.md
+    revision: 3
+    sha256: 2da4868fb92021ec37dc250177dd29d77579631b0460ea825c6b1c6f67d25c58
+reviews:
+  design:
+    path: reviews/design/cycle-0002/review.md
+    revision: 1
+    sha256: 0db13dbf3cc5193b500d1f7ac955fc44d2047ba1456a5fa4571f27f33589e383
+  plan_decision: null
+  plan_final:
+    path: reviews/plan-final/cycle-0002/review.md
+    revision: 1
+    sha256: a046ba181e078d316d2d95ad108de2c58116ef0c0682e120d4bebaa01014febc
+  implement:
+    path: reviews/implement/cycle-0001/review.md
+    revision: 1
+    sha256: 1bdc70cd9799f5adefe56acd8c753c900126386195c94827f04671f7f29cac55
+review_mode:
+  design: ai
+  plan: ai
+  implement: ai
+counters:
+  design:
+    automatic_revision: 1
+    execution_retry: 0
+    human_retry: 0
+  plan_decision:
+    automatic_revision: 0
+    execution_retry: 0
+    human_retry: 0
+  implement:
+    automatic_revision: 0
+    execution_retry: 0
+    human_retry: 0
+  plan_final:
+    automatic_revision: 1
+    execution_retry: 0
+    human_retry: 0
+cycle_counters:
+  design: 2
+  plan_decision: 0
+  plan_final: 2
+  implement: 1
+active_review: null
+active_invocation: null
+waiting: null
+blocker: null
+pending_operation: null
+pending_feedback: null
+last_transition_event_id: "E-000192"
+updated_at: "2026-12-04T15:11:14+00:00"
+interrupts:
+  - id: knowledge-design-decisions
+    kind: project_knowledge
+    operation: assess
+    origin_event_ids:
+      - "E-000007"
+    reason: 採用済みDesignの決定事項の文書適用を確認
+    parent_id: null
+    proposal_id: null
+    status: completed
+    basis:
+      phase: design
+      state: running
+      artifacts:
+        design:
+          path: artifacts/design.md
+          revision: 2
+          sha256: 89f0dab6416d1309c304e8fa60a529450afdbefadbb494da905ac92f88866cbc
+        plan: null
+        implement: null
+      reviews:
+        design:
+          path: reviews/design/cycle-0001/review.md
+          revision: 1
+          sha256: 917075c1a084cf2280a67f53c7f609c10304adb5db44155c2dfcd7721da21f0b
+        plan_decision: null
+        plan_final: null
+        implement: null
+    result:
+      summary: 追加の恒久ルール提案は不要。採用済みD-001〜D-003を今回のFlow 5.0.0に反映する。
+      effect: continue
+      reason: 既存の正本・責務分離・採否経路で実現できる。5.0.0の配布物は未作成。
+      feedback: null
+      target_phase: null
+      knowledge_update: not_needed
+      document_sync: unknown
+      knowledge:
+        discovery: AGENTS.mdと参照された現行の知識手順をDesignの採用済み判断と照合。
+        completeness: complete
+        documents:
+          - id: DOC-001
+            location: /Users/yoshikihonda/ghq/github.com/yoshidev523/flow-agent/AGENTS.md
+            scope: リポジトリ全体
+            status: available
+            sha256: bb77ffafe6d83807042789a1f7eb9bb2b60d2f5ab2ccd1594d9c3385d325702f
+            version: null
+            reason: 正本・委譲・採否方針
+          - id: DOC-002
+            location: /Users/yoshikihonda/ghq/github.com/yoshidev523/flow-agent/.apm/skills/flow/references/project-knowledge.md
+            scope: Flowの知識確認・文書反映
+            status: available
+            sha256: 5d75fee9cef80637db88dff115a1a2e9abb200f77cf95021219dd4c35baa7563
+            version: null
+            reason: 現行の知識確認契機と更新手順
+        checks:
+          - id: RULE-001
+            document_ids:
+              - DOC-001
+              - DOC-002
+            rule: 正本と既存の採否経路を使う
+            requirement: required
+            applicability: D-001〜D-003
+            status: compliant
+            evidence: Design rev2の要件4・5・6と制約
+            finding_ids: []
+      proposals: []
+      unresolved:
+        - 実装・配布物の同期は実装後に照合する。
+      evidence:
+        - "E-000007"
+        - artifacts/design.md r2 D-001〜D-003
+        - AGENTS.md
+        - apm.yml version 4.12.0
+    presentation: 採用済み方針は今回のFlow 5.0.0の実装と配布文書に反映します。既存の正本と採否手順を使えるため、追加の恒久ルール提案はありません。配布物との整合は実装後に確認します。
+    outcome: continue
+  - id: knowledge-design-review
+    kind: project_knowledge
+    operation: assess
+    origin_event_ids:
+      - "E-000023"
+    reason: AIレビューquality-risk:QR-001の反映と文書の乖離を確認
+    parent_id: null
+    proposal_id: null
+    status: completed
+    basis:
+      phase: design
+      state: running
+      artifacts:
+        design:
+          path: artifacts/design.md
+          revision: 2
+          sha256: 89f0dab6416d1309c304e8fa60a529450afdbefadbb494da905ac92f88866cbc
+        plan: null
+        implement: null
+      reviews:
+        design:
+          path: reviews/design/cycle-0001/review.md
+          revision: 1
+          sha256: 917075c1a084cf2280a67f53c7f609c10304adb5db44155c2dfcd7721da21f0b
+        plan_decision: null
+        plan_final: null
+        implement: null
+    result:
+      summary: QR-001をDesign rev2へ反映。追加の恒久規約は不要。
+      effect: continue
+      reason: 共有可能な参照・要約と、未確認時の保留を今回の機能要件として反映。
+      feedback: null
+      target_phase: null
+      knowledge_update: not_needed
+      document_sync: unknown
+      knowledge:
+        discovery: QR-001、Design rev2、AGENTS.mdとFlowの提案記録を照合。
+        completeness: complete
+        documents:
+          - id: DOC-001
+            location: /Users/yoshikihonda/ghq/github.com/yoshidev523/flow-agent/AGENTS.md
+            scope: リポジトリ全体
+            status: available
+            sha256: bb77ffafe6d83807042789a1f7eb9bb2b60d2f5ab2ccd1594d9c3385d325702f
+            version: null
+            reason: 正本・委譲・採否方針
+          - id: DOC-002
+            location: /Users/yoshikihonda/ghq/github.com/yoshidev523/flow-agent/.apm/skills/flow/SKILL.md
+            scope: Flowの知識確認・文書反映
+            status: available
+            sha256: a366af61a8db15bcdd53b41e9d4c5125fdf3a5bbfd78cb04122568b93e3eb33f
+            version: null
+            reason: Flowの保存経路と機密の除外
+        checks:
+          - id: RULE-001
+            document_ids:
+              - DOC-001
+              - DOC-002
+            rule: 記録に共有範囲を適用する
+            requirement: required
+            applicability: QR-001
+            status: compliant
+            evidence: Design rev2 F-001
+            finding_ids: []
+      proposals: []
+      unresolved:
+        - 共有制限がある入力からの提案・記録の処理は実装後に照合する。
+      evidence:
+        - "E-000023"
+        - reviews/design/cycle-0001/review.md quality-risk:QR-001
+        - artifacts/design.md r2 F-001
+    presentation: 閲覧・共有範囲に関する指摘はDesignに反映済みです。追加の恒久規約は不要で、実装文書との整合は差分確定後に確認します。
+    outcome: continue
+  - id: knowledge-plan-decisions
+    kind: project_knowledge
+    operation: assess
+    origin_event_ids:
+      - "E-000085"
+    reason: Planで確定した既存割り込みの利用、保存先の選定と互換性に関する判断を確認する
+    parent_id: null
+    proposal_id: null
+    status: completed
+    basis:
+      phase: plan_review
+      state: running
+      artifacts:
+        design:
+          path: artifacts/design.md
+          revision: 2
+          sha256: 89f0dab6416d1309c304e8fa60a529450afdbefadbb494da905ac92f88866cbc
+        plan:
+          path: artifacts/plan.md
+          revision: 1
+          sha256: 52e4a9b984dca61ee03e281841b0650434f85000730df95f695a8a1c2a165a27
+        implement: null
+      reviews:
+        design:
+          path: reviews/design/cycle-0002/review.md
+          revision: 1
+          sha256: 0db13dbf3cc5193b500d1f7ac955fc44d2047ba1456a5fa4571f27f33589e383
+        plan_decision: null
+        plan_final:
+          path: reviews/plan-final/cycle-0001/review.md
+          revision: 1
+          sha256: 70ba6bb297fda48482aee0d14f90d738a10912826a9f2c1ff2b8485a6d1840ad
+        implement: null
+    result:
+      summary: Planは採用済みDesignの具体化。追加の恒久ルール案は不要。
+      effect: continue
+      reason: T-001〜T-003は既存割り込み、正本と採否を再利用し、説明と配布版の同期を予定する。
+      feedback: null
+      target_phase: null
+      knowledge_update: not_needed
+      document_sync: unknown
+      knowledge:
+        discovery: AGENTS.mdと共通手順をPlan r1およびDesign r2の採用済み判断に照合した。
+        completeness: complete
+        documents:
+          - id: DOC-001
+            location: /Users/yoshikihonda/ghq/github.com/yoshidev523/flow-agent/AGENTS.md
+            scope: リポジトリ全体
+            status: available
+            sha256: bb77ffafe6d83807042789a1f7eb9bb2b60d2f5ab2ccd1594d9c3385d325702f
+            version: null
+            reason: 正本・委譲・採否方針
+          - id: DOC-002
+            location: /Users/yoshikihonda/ghq/github.com/yoshidev523/flow-agent/.apm/skills/flow/references/project-knowledge.md
+            scope: Flowの知識確認・文書反映
+            status: available
+            sha256: 5d75fee9cef80637db88dff115a1a2e9abb200f77cf95021219dd4c35baa7563
+            version: null
+            reason: 現行の知識確認契機と更新手順
+        checks:
+          - id: RULE-001
+            document_ids:
+              - DOC-001
+              - DOC-002
+            rule: 正本と既存の採否経路を使う
+            requirement: required
+            applicability: D-101〜D-103
+            status: compliant
+            evidence: Plan r1のT-001〜T-003
+            finding_ids: []
+      proposals: []
+      unresolved:
+        - 確定した実装・配布物との同期は実装後に確認する。
+      evidence:
+        - "E-000085"
+        - artifacts/plan.md r1 D-101〜D-103、T-001〜T-003
+        - artifacts/design.md r2
+    presentation: 今回の計画は既存の知識割り込みと承認経路を使います。追加の恒久ルール提案はありません。正本と配布物の同期は実装後に検証します。
+    outcome: continue
+  - id: knowledge-plan-review
+    kind: project_knowledge
+    operation: assess
+    origin_event_ids:
+      - "E-000101"
+    reason: AIレビューtask-readiness:TR-001の文書反映を確認
+    parent_id: null
+    proposal_id: null
+    status: completed
+    basis:
+      phase: plan
+      state: running
+      artifacts:
+        design:
+          path: artifacts/design.md
+          revision: 2
+          sha256: 89f0dab6416d1309c304e8fa60a529450afdbefadbb494da905ac92f88866cbc
+        plan:
+          path: artifacts/plan.md
+          revision: 2
+          sha256: 98772564240b5b2493082f2907b64d0f8753be197ddfe981a6d99064eb8f9788
+        implement: null
+      reviews:
+        design:
+          path: reviews/design/cycle-0002/review.md
+          revision: 1
+          sha256: 0db13dbf3cc5193b500d1f7ac955fc44d2047ba1456a5fa4571f27f33589e383
+        plan_decision: null
+        plan_final:
+          path: reviews/plan-final/cycle-0001/review.md
+          revision: 1
+          sha256: 70ba6bb297fda48482aee0d14f90d738a10912826a9f2c1ff2b8485a6d1840ad
+        implement: null
+    result:
+      summary: TR-001はPlan r2のT-001・S6に反映済み。追加の恒久ルール提案は不要。
+      effect: continue
+      reason: イベント保存前の共有確認と、共有できる本人の回答原文と資料の要約の区別を今回の手順に反映。
+      feedback: null
+      target_phase: null
+      knowledge_update: not_needed
+      document_sync: unknown
+      knowledge:
+        discovery: TR-001、Plan r2、AGENTS.mdと共通割り込みを照合。
+        completeness: complete
+        documents:
+          - id: DOC-001
+            location: /Users/yoshikihonda/ghq/github.com/yoshidev523/flow-agent/AGENTS.md
+            scope: リポジトリ全体
+            status: available
+            sha256: bb77ffafe6d83807042789a1f7eb9bb2b60d2f5ab2ccd1594d9c3385d325702f
+            version: null
+            reason: 正本・委譲・採否方針
+          - id: DOC-002
+            location: /Users/yoshikihonda/ghq/github.com/yoshidev523/flow-agent/.apm/skills/flow/references/interrupts.md
+            scope: Flowの知識確認・文書反映
+            status: available
+            sha256: eaf5da96a1520668494c00382d7241b3f3b3b772068ca3547f2a37299f1fa222
+            version: null
+            reason: 既存の記録と承認経路
+        checks:
+          - id: RULE-001
+            document_ids:
+              - DOC-001
+              - DOC-002
+            rule: 承認根拠と資料の概要を区別して既存経路を使う
+            requirement: required
+            applicability: TR-001
+            status: compliant
+            evidence: Plan r2 F-001・T-001・S6
+            finding_ids: []
+      proposals: []
+      unresolved:
+        - 実装でS6と配布手順を照合する。
+      evidence:
+        - "E-000101"
+        - reviews/plan-final/cycle-0001/review.md task-readiness:TR-001
+        - artifacts/plan.md r2 F-001・T-001・S6
+    presentation: 途中で共有された資料も、監査に書き込む前に共有条件を確認する手順を計画に反映しました。追加の恒久ルール提案はありません。
+    outcome: continue

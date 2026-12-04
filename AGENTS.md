@@ -9,7 +9,7 @@
 `apm.lock.yaml`で管理します。
 
 機能ごとの実行成果物は`flow-spec/YYYYMMDD_feature/`へ保存します。
-Flow 4.12.0では`flow-state.yml`、事実履歴の`audit.md`、復旧用の`.flow/journal.md`、固定pathの
+Flow 5.0.0では`flow-state.yml`、事実履歴の`audit.md`、復旧用の`.flow/journal.md`、固定pathの
 `artifacts/design.md`、`artifacts/plan.md`、`artifacts/implement.md`を使います。
 固定Markdown成果物はrevisionと変更履歴を更新し、revision別fileは作りません。
 レビュー済みの実装と判断の説明は派生成果物として固定pathの`artifacts/session-report.html`に保存します。
@@ -174,15 +174,17 @@ human modeへの切替を行います。
 Design・Plan・Implementは適用範囲のAGENTS.mdと参照文書を確認し、project_knowledgeへ
 出典・digest・適用結果を記録します。参照・保存先はprojectの文書運用に従い、別repositoryや
 外部文書serviceも対象です。AGENTS.mdは入口を保ち、代替正本やルールの複製台帳を作りません。
-Flowは決定事項の確定・人間feedbackの受領・AIレビュー指摘の登録を契機に、
+Flowは初回・後続の入力資料、決定事項の確定・人間feedbackの受領・AIレビュー指摘の登録を契機に、
 flow-project-knowledge-agentへルール・ナレッジの更新判断と実装・文書の乖離チェックを委譲します。
 専用agentはflow-project-knowledgeを使い、採用済み文書更新も担当します。
 project-rules reviewerは独立評価を担当し、この委譲をreviewの代替にしません。
 明示された必須ルールと推奨・仮説・例外を区別し、後者だけでgateを作りません。
 Flowは確認結果をMarkdownとチャットで知らせ、非同期feedbackの影響から通常修正または
 人間承認付き再計画へ接続します。更新不要の場合も反映要否・同期要否と理由をチャットへ表示します。
-知識更新は判断が固まった時点と完了時の未提示候補から提案し、
-今回の修正への同意を恒久ルールの採用へ読み替えません。詳細HOWは同梱references/project-knowledge.mdです。
+工程・全体完了前も、候補欄や人間feedbackの有無を問わず、確定判断と現行成果物・実装差分を照合します。
+次回使える情報は共有可能な根拠を添えて提案し、文書運用がなければ保存先と次回の参照方法も示します。
+任意提案の採否待ちでも進行でき、文書更新は利用者が明示採用した範囲で実施します。
+詳細HOWは同梱references/project-knowledge.mdです。
 
 ## 永続契約と成果物所有
 
@@ -239,7 +241,9 @@ decision reviewの`passed`は質問提示の根拠、最終reviewの`passed`はI
 します。
 Implementのcompletedは作業完了を示し、Flow完了にはコードsnapshotを固定したImplement reviewのpassedを必須とします。
 実装レビュー通過時のチェックポイントからHTMLを生成し、通常の保存commitへ含めます。
-Flow自身がPRを作成し、独立した`flow-pr-annotations`を投稿モードで実行します。
+Flowの明示呼び出しでは、Flow自身が既定で作業ブランチをpushしてPRを作成し、
+独立した`flow-pr-annotations`を投稿モードで実行します。
+利用者が公開を除外した場合は、レビュー通過後のローカル保存まで行い、`implement_review` に留まります。
 PRと必要な行コメントの投稿、または注釈候補が0件であることを確認してから`completed`へ進みます。
 完了チェックポイントを保存し、完了stateと監査履歴を同じPRブランチへ反映します。
 新しい正規化feedbackがある場合だけcompleted Implementを修正し、必須検証・commit・新cycle reviewを行います。
@@ -268,7 +272,7 @@ agent定義はfront matter後を「あなたは〜です。」で始め、「主
 履歴には確立済みのcommit規約がないため、命令形で対象を明確にした短い件名を使います。
 PRには目的、変更file、検証結果または未実施理由を記載し、関連Issueがあればlinkします。
 
-## Flow 4.12.0 の機械処理
+## Flow 5.0.0 の機械処理
 
 HOWは`.apm/skills/flow/references/`、schemaの正本は`src/contracts/`のZod定義です。
 実行処理はTypeScriptで実装し、依存を含む`scripts/flowctl.js`をFlow skillへ同梱します。

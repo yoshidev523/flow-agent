@@ -31552,7 +31552,7 @@ ${dump(event)}\`\`\`
 };
 
 // src/cli.ts
-var help = `flowctl 4.12.0 \u2014 Flow persistence and contract guards
+var help = `flowctl 5.0.0 \u2014 Flow persistence and contract guards
 Usage: node flowctl.js --root FEATURE COMMAND [OPTIONS]
 Commands: init, publish, transition, audit-append, code-snapshot, review-check --request FILE|-
           validate PATH [--references]
@@ -31563,7 +31563,7 @@ Options: --version, --help
 async function main(argv = process.argv.slice(2)) {
   try {
     if (argv.includes("--version")) {
-      console.log("flowctl 4.12.0");
+      console.log("flowctl 5.0.0");
       return 0;
     }
     if (argv.includes("--help") || argv.includes("-h")) {

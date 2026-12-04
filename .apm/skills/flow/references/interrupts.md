@@ -5,10 +5,14 @@ Flow内の非同期feedbackとプロジェクト知識の確認・採用済み�
 
 ## 受付と一時停止
 
-1. 原文・決定・レビュー指摘の元eventを先に保存する。自発的feedbackは
-   interaction.received、actor human、prompt_event_id null。通常質問の回答は既存answerを使う。
+1. [入力資料の保存前確認](project-knowledge.md#入力資料の保存前確認)の後、資料の受付・回答・
+   決定・レビュー指摘の元eventを確定する。初回資料はflow.started、後続資料は共有可能な内容を
+   扱う既存のinteraction.receivedに紐づける。自発的feedbackはactor human、prompt_event_id null。
+   通常質問の回答は既存answerを使い、資料の要約を回答・承認原文として使わない。
 2. enqueue_interruptで一意ID、kind、元event ID、理由、parent_idを登録する。
    kindはasync_feedbackまたはproject_knowledge。同じ種類・元event集合の重複受付を拒否する。
+   完了前の知識確認は当該成果物・review・判断の根拠eventに紐づける。同じ根拠を使う既存の結果と
+   提示状況を照合し、未確認または根拠の変わった範囲を確認する。
    既存の更新承認を再利用する場合は、その原文の人間回答eventも受付時のorigin_event_idsへ含める。
 3. 実行中invocationは出力を保存してfinish_invocation、または実態を確認してfail_invocationする。
    queuedがある間は通常の新規操作を始めない。実行中の操作を強制終了しない。
@@ -27,7 +31,8 @@ kindごとの意味判断はFlowまたは専用agentが行い、CLIは追跡・�
 担当へID、operation、根拠、対象project・範囲、現在の参照を渡す。採用済みupdateでは
 親の提案・採用回答を渡し、その範囲だけを更新する。
 
-record_interrupt_resultへinterrupt-resultを渡す。summary/reason、effect、feedback/target_phase、
+根拠・本文・参照を記録と提示の共有範囲に照らし、record_interrupt_resultへinterrupt-resultを渡す。
+summary/reason、effect、feedback/target_phase、
 knowledge_update/document_sync、knowledge、proposals、unresolved、evidenceをすべて記録する。
 effectはcontinue/revise/replan/block。knowledge_update/document_syncは
 needed/not_needed/updated/unknown/not_applicable。知識確認ではknowledgeが必須。
@@ -63,8 +68,9 @@ reviseは現在の対象成果物だけを変更し、既存pending feedbackは�
 ## 提案の採否と採用済み更新
 
 任意提案は提示して割り込みを完了すれば、採否待ちを残して通常作業を再開できる。
-利用者が採否を回答したらinteraction.receivedを記録する。interaction_idは
-`interrupt:{割り込みID}:{提案ID}`、prompt_event_idはnullとし、原文は一度だけ保存する。
+利用者が採否を回答したら、保存前確認を経て、本人の回答として単独で成立する共有可能な原文を
+interaction.receivedへ一度だけ保存する。interaction_idは`interrupt:{割り込みID}:{提案ID}`、
+prompt_event_idはnullとする。
 内容・範囲の明示承認を確認してdecide_interrupt_proposalを呼ぶ。
 
 - exclude: followup_id null。理由を含む人間回答へ紐付け、更新しない。
