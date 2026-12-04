@@ -5,7 +5,7 @@ disable-model-invocation: true
 user-invocable: true
 ---
 
-# Flow 4.12.0
+# Flow 5.0.0
 
 ## 起動と責務
 
@@ -85,15 +85,18 @@ review_mode.planはdecision/finalへ共通適用し、review_mode.implementは�
 phase移行後は検証済みstateから次の操作を取り出し、同じターンで担当を起動して結果を処理する。
 利用者の回答待ち、人間承認付き再計画の承認待ち、規定手順での停止、または依頼範囲の完了で応答を終える。
 
-1. 新規はinit、再開はresume-check。未完了invocationは実態確認前に再実行しない。
+1. [資料の共有条件](references/project-knowledge.md#入力資料の保存前確認)を確認してから新規はinit、再開はresume-check。
+   初回writerの前に、開始時に受領した資料をflow.startedに紐付けて知識確認へ渡す。
+   未完了invocationは実態確認前に再実行しない。
    interruptsの未処理分があれば[共通割り込み](references/interrupts.md)を処理し、結果確認後に通常手順へ戻る。
    未消費pending feedbackがある場合は、既に受け付けたwriter操作だけを先に完了してから割り込みを開始する。
    追加指示により継続が不適切なら実行を強制せず、安全な区切りでblockまたは人間承認付き再計画へ進む。
 2. pending_operationがnullで現在成果物がある場合はwriterを再起動せず、statusに応じた質問・reviewへ進む。
    作成・修正が必要な場合だけstart_invocationでwriterを予約し、指定操作、自分の入出力、対象project・対象範囲だけを渡して起動する。
    Design/Plan writerへreviewやstateを渡さない。publish結果をfinish_invocationで登録する。
+   Design/Planがreadyになった区切りで、現行成果物と確定した判断に未確認の知識候補がないか照合する。
 3. Design needs_inputはwriterの質問をそのまま提示する。interaction.presentedを記録しwait。
-   人間回答の原文をinteraction.received、対応をfeedback.createdとして監査へ残す。
+   共有可能で単独で成立する人間回答の原文をinteraction.received、対応をfeedback.createdとして監査へ残す。
    正規化feedbackをpublishのfeedback/{phase}/nextで保存し、answer後にrespondを起動する。
 4. Design readyはstart_review design。AI hubはproject-rulesを含む3観点を直接起動し、human modeはFlowがsourceを作る。
    hubのpublish結果を登録し、passedならcheckpoint-create後にadvanceでPlanへ進む。
@@ -105,11 +108,13 @@ phase移行後は検証済みstateから次の操作を取り出し、同じタ�
    advance成功後にstart_invocationでflow-implementのexecuteを予約する。同じターンで
    flow-implementerを起動し、検証済みのPlan参照（path・revision・sha256）と対象project・対象範囲を渡す。
    実装commitとcode-snapshotの記録は [flow-implement](../flow-implement/SKILL.md) に従う。
-   publish結果をfinish_invocationで登録し、completedなら手順7へ、blockedなら停止手順へ進む。
+   publish結果をfinish_invocationで登録する。completedなら現行成果物・確定判断・固定差分を知識確認に
+   照合してから手順7へ進む。blockedなら停止手順へ進む。
 7. Implement completedを登録後、start_review implementでflow-implement-reviewerへ委譲する。
    AIはcorrectness/maintainability/project-rulesの3観点、humanはsources/human.mdだけを使う。
    対象Implement・Planとcode snapshotを集約時・完了直前に照合する。
-   追加scope候補の処理後、passedを検証済みチェックポイントへ保存する。
+   追加scope候補の処理後、現行のpassedと最終差分から完了前の知識確認を済ませ、
+   現在の対象を再照合して検証済みチェックポイントへ保存する。
 8. 同じターンで[完了処理](#完了処理)を行う。PR作成と必要な行コメントの投稿を確認してから
    advanceで全体完了とし、完了stateをcheckpointとPRブランチへ保存する。
 
@@ -143,24 +148,29 @@ Implement結果も同じ形式で知らせる。
 phase移行前はローカル文書のCLI検証に加え、外部正本の現在版を対応connectorで照合する。
 変更や必須資料の確認不能があれば旧reviewを使わず、共通手順の再評価・停止・再計画を使う。
 
+現在の入力を保存する前に、要求・資料・回答の共有条件を確認する。許可された根拠だけを渡し、
+資料に関する要約や伏せた記録と、回答・承認の根拠となる共有可能な本人の原文を分ける。
 新しい人間feedbackは[共通割り込み](references/interrupts.md)のasync_feedbackとして受け付ける。
-原文をinteraction.receivedへ一度記録し、enqueue_interruptする。通常の質問への回答は既存answerを使う。
+共有できる内容をinteraction.receivedへ一度記録し、enqueue_interruptする。通常の質問への回答は既存answerを使う。
 過去の通知への返信も現在のrevisionと照合し、説明補足、現在工程の修正、上流再計画、知識更新候補へ分ける。
 進行中invocationは安全な区切りで保存・finish/failし、未消費pending feedbackのwriter操作を完了する。
 begin_interrupt後は通常のphase操作を行わない。
 
-決定事項の確定、人間feedbackの受領、AIレビュー指摘の登録ごとに、project_knowledge割り込みを登録する。
-Flow自身が候補なしと判断して省略しない。同じ契機の複数指摘はまとめ、元event集合の二重登録を避ける。
+入力資料の受付、決定事項の確定、人間feedbackの受領、AIレビュー指摘の登録を契機に、
+project_knowledge割り込みを登録する。後続資料は保存前に共有確認を済ませ、同じ回答やfeedbackに伴う確認へまとめる。
+Flow自身が候補なしと判断して省略しない。同じ契機の複数の資料・指摘はまとめ、元event集合の二重登録を避ける。
 feedbackに伴う知識確認はそのasync_feedbackのIDをparent_idへ指定し、待機列で順番に処理する。
 既存の更新承認を再利用する場合は、その原文の人間回答eventもorigin_event_idsへ含める。
-対象project・範囲、契機と根拠、現在成果物・実装差分・文書参照をflow-project-knowledge-agentへ渡す。
+対象project・範囲、契機と共有可能な根拠、現在成果物・実装差分・文書参照をflow-project-knowledge-agentへ渡す。
 Human modeでもこの委譲は行い、reviewの収集・判定と分ける。
 
-専用agentの結果はrecord_interrupt_resultで構造化して保存する。Flowは反映要否と理由、
+専用agentの結果は共有条件を再確認し、record_interrupt_resultで構造化して保存する。Flowは反映要否と理由、
 実装・文書の乖離と同期要否、未確認事項、全提案のID・正本への具体的な差分・採用範囲と既存承認の照合状況をチャットへ示し、
 present_interruptで提示全文を記録する。更新不要・確認不能も理由を示し、結果を破棄しない。
 修正・判断が未確定なら暫定結果とし、確定後の新しい根拠を別の割り込みとして再評価する。
-工程完了・全体完了時も未確認の候補・実装変更があれば登録し、未処理の結果を回収する。
+工程・全体の完了前には人間feedbackや候補欄の有無を問わず、
+[完了前の知識確認](references/project-knowledge.md#工程と全体の完了前の確認)を行う。
+未確認または根拠が変わった範囲を登録し、未処理の結果を回収・提示してから進む。
 
 finish_interrupt前に現在の状態・成果物・文書と結果を照合し、継続、現在工程の修正、再計画、停止を判断する。
 結果の根拠文書は全復帰経路で再照合し、古い結果は再評価・再登録・再提示する。
@@ -258,6 +268,9 @@ Git履歴を証跡とする。成功・失敗を記録するためにaudit.mdや
 pushやtagの作成はこの保存手順に含めない。PRのためのpushは、下記の完了処理で行う。
 
 ## 完了処理
+
+現行のpassedと最終差分について、[完了前の知識確認](references/project-knowledge.md#工程と全体の完了前の確認)の
+受付・結果・提示を照合する。再開時も未確認の根拠や未処理の結果があれば先に処理し、同じ根拠の結果は再利用する。
 
 ### レポートの生成と保存
 
