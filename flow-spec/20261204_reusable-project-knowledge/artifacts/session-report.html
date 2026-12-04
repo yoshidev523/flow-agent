@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flow 5.0.0 — プロジェクト知識の再利用</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f7fa; color: #182230; font: 1rem/1.65 system-ui, sans-serif; }
+    main { max-width: 66rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+    header { border-bottom: 1px solid #ccd5e0; padding-bottom: 1rem; }
+    h1, h2, h3 { line-height: 1.3; }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); }
+    h2 { font-size: 1.4rem; }
+    h3 { font-size: 1.1rem; }
+    section { margin-block: 2rem; }
+    a { color: #17458a; text-underline-offset: .15em; }
+    code { overflow-wrap: anywhere; }
+    .lead { font-size: 1.1rem; max-width: 65ch; }
+    .meta { margin: .25rem 0; font-size: .9rem; color: #43536a; }
+    .comparison { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; margin: 1rem 0 1.5rem; }
+    .comparison > div, details { background: #fff; border: 1px solid #ccd5e0; border-radius: .6rem; padding: .9rem 1rem; }
+    .comparison h4 { margin: 0 0 .5rem; font-size: 1rem; }
+    .diagram-flow { display: grid; gap: .35rem; padding: 0; margin: 0; list-style: none; }
+    .diagram-node { border: 1px solid #8190a1; border-radius: .4rem; padding: .5rem .65rem; overflow-wrap: anywhere; }
+    .diagram-node.added { border: 2px solid #176342; background: #edf8f1; }
+    .diagram-edge { text-align: center; color: #35495e; font-size: .9rem; }
+    figcaption { grid-column: 1 / -1; color: #43536a; font-size: .92rem; }
+    details + details { margin-top: .65rem; }
+    details p { margin-bottom: .25rem; }
+    summary { cursor: pointer; font-weight: 650; }
+    @media (max-width: 42rem) { .comparison { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Flow 5.0.0で、次の担当者が使える知識を残す</h1>
+    <p class="lead">初回・追加資料と実装の確定事項から再利用できる情報を拾い、保存先と次回の参照方法まで提案します。実際の更新は採用された範囲で行います。</p>
+    <p class="meta">実装コミット <code>420f31b8a304ba5513e6529a8604c76892facb4d</code></p>
+    <p class="meta">レビュー <code>implement-cycle-0001</code> · チェックポイント <code>5d1d720c9f26a90cd89804a4ef5fd940a46f7aec</code></p>
+  </header>
+  <section>
+    <h2>変更前と変更後</h2>
+    <h3>受付から完了前まで、未確認の根拠を拾う</h3>
+    <p>資料の受付を追加し、工程と全体の完了前に、確認済みの版と現行成果物・固定済み実装差分を照合します。追加フィードバックや成果物の候補欄がなくても、確定方針を確認できます。</p>
+    <figure class="comparison" aria-label="知識確認の流れの前後比較">
+      <div><h4>変更前</h4><ul class="diagram-flow">
+        <li class="diagram-node">確定した判断、利用者の反応、レビュー指摘を受ける</li>
+        <li class="diagram-edge">↓ 知識確認へ</li>
+        <li class="diagram-node">根拠を確認し、必要なら文書化を提案</li>
+        <li class="diagram-edge">↓ 完了時に追加確認</li>
+        <li class="diagram-node">未確認候補や実装変更があれば確認</li>
+      </ul></div>
+      <div><h4>変更後</h4><ul class="diagram-flow">
+        <li class="diagram-node added"><strong>追加</strong>　初回・追加資料の共有条件を確認して受け付ける</li>
+        <li class="diagram-edge">↓ 既存の知識確認へ</li>
+        <li class="diagram-node">情報を項目ごとに判断し、必要なら文書化を提案</li>
+        <li class="diagram-edge">↓ 工程と全体の完了前</li>
+        <li class="diagram-node added"><strong>追加</strong>　現行成果物と実装差分を照合し、未確認・変更済みの根拠を再確認</li>
+      </ul></div>
+      <figcaption>矢印は確認の順序、「追加」の緑枠は新たな確認点です。再開時には受付記録と根拠の版を照合します。<a href="plan.md#t-001-受付完了前の接続">Plan T-001</a></figcaption>
+    </figure>
+    <h3>資料の中から、次回に使える情報を選ぶ</h3>
+    <p>チケットに今回限りの受け入れ条件と継続的な外部連携仕様があれば、後者を候補にします。構成図や用語集でも、次回の判断や検証に影響する項目を選び、根拠から適用範囲と必須性を判断します。<a href="plan.md#t-002-判定と提案">Plan T-002</a></p>
+    <h3>文書運用が未整備でも、保存先と入口を示す</h3>
+    <p>既存の正本が使える場合は、その正本への参照を優先します。文書運用がないと確認できた場合は、具体的な保存先と、適用範囲の <code>AGENTS.md</code> などからの参照方法を合わせて提案します。採否を待つ間も作業を進められます。<a href="design.md#決定事項">Design D-002</a></p>
+  </section>
+  <section>
+    <h2>主な判断と理由</h2>
+    <details open>
+      <summary>既存の受付と採否を再利用する</summary>
+      <p>入力受付や完了前確認の根拠を既存イベントに結び付けます。版や提示結果を照合できるため、未処理の内容を再開時に拾えます。配布版は5.0.0に更新し、既存の永続形式を使います。<a href="plan.md#詳細手順">Plan D-101・D-103</a></p>
+    </details>
+    <details>
+      <summary>保存・提示の前に共有範囲を確認する</summary>
+      <p>初回要求と後続回答の保存前、結果の記録・提示前に、共有を許可された参照や要約を選びます。既存の承認手順には、共有可能で単独で成立する本人の回答を使います。共有範囲が確認できない箇所は伏せ、未確認として扱います。<a href="../feedback/design/feedback-0001.md">Designの修正指示</a> · <a href="../feedback/plan/feedback-0001.md">Planの修正指示</a></p>
+    </details>
+  </section>
+  <section>
+    <h2>検証とレビュー</h2>
+    <ul>
+      <li>受付、候補判定、保存前の共有確認、採否、再開を含む7シナリオをスキル手順の読み合わせで確認。</li>
+      <li>型チェックと同梱物の生成・一致確認に成功。既存テスト122件すべて通過。</li>
+      <li>一時環境でCodex・Claude向けの配置とAPMコンパイルに成功。Flowと同期用CLIは共に <code>flowctl 5.0.0</code>。</li>
+      <li><strong>実装レビュー通過。</strong> 正しさ、保守性、プロジェクト規約の3観点で指摘なし。</li>
+    </ul>
+    <p class="meta">実装レビュー通過時点の記録です。<a href="implement.md#検証ログ">検証ログ</a> · <a href="../reviews/implement/cycle-0001/review.md">集約レビュー</a> · <a href="../audit.md">監査 E-000182</a></p>
+  </section>
+</main>
+</body>
+</html>

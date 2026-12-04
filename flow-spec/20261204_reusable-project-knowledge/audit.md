@@ -188,3 +188,28 @@ created_at: "2026-12-04T14:32:04+00:00"
 
 - 事実：plan_review → implement
 - 参照：artifacts/plan.md r2、artifacts/design.md r2
+
+## 2026-12-04T14:59:35+00:00 — implement — T-001の検証 (E-000160)
+
+- 事実：入力・工程・完了時の確認と共有条件のS1〜S7手順照合に合格。
+- 参照：.apm/skills/flow/SKILL.md、.apm/skills/flow/references/project-knowledge.md、.apm/skills/flow/references/interrupts.md
+
+## 2026-12-04T14:59:36+00:00 — implement — T-002の検証 (E-000161)
+
+- 事実：情報単位の判定、既存正本の優先、保存先と参照経路のS1〜S7手順照合に合格。
+- 参照：.apm/skills/flow-project-knowledge/SKILL.md
+
+## 2026-12-04T14:59:37+00:00 — implement — T-003の検証 (E-000162)
+
+- 事実：型検査・生成、配布一致、全テスト、Codex・Claude配置、5.0.0表示に合格。配置検証はユーザー領域のAPMライフサイクルロックに対応するため承認付きで再試行した。
+- 参照：apm.yml、package.json、package-lock.json、src/cli.ts、tests/verify_deployment.sh
+
+## 2026-12-04T15:00:12+00:00 — implement_review — フェーズ移行 (E-000171)
+
+- 事実：implement → implement_review
+- 参照：artifacts/implement.md r3
+
+## 2026-12-04T15:03:04+00:00 — implement_review — レビュー結果 (E-000182)
+
+- 事実：passed
+- 参照：reviews/implement/cycle-0001/review.md r1
