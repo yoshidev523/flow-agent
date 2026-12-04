@@ -1,21 +1,23 @@
 ---
 name: flow-session-report
-description: Flowからの明示委譲で、完了済みの成果物・監査・レビュー済み差分から、変更と判断を説明する静的HTMLを作成する。
+description: Flowからの明示委譲で、実装レビューを通過した成果物・監査・差分から、変更と判断を説明する静的HTMLを作成する。
 ---
 
 # Flowセッションレポート
 
 ## 入力と対象
 
-Flowから対象repository、feature directory、完了チェックポイントのcommit SHA、
+Flowから対象repository、feature directory、Implement review通過時のチェックポイントのcommit SHA、
 現在のImplement review cycleとコードsnapshot（base/head）を受け取る。
-チェックポイントにある `flow-state.yml` の `phase` と `state` が `completed` であることを確認する。
+チェックポイントにある `flow-state.yml` が `phase: implement_review`、`state: running` で、
+現行のImplement reviewを登録済みであることを確認する。過去の完了済みセッションの
+再生成では、`phase: completed`、`state: completed` のチェックポイントも使える。
 `artifacts.implement` と `reviews.implement` が指すファイルを同じcommitから読み、
 レビュー対象・cycle・コードsnapshotが依頼内容および `completed` のImplementと一致し、
 レビュー結果が `passed` であることを確認する。
 対象や参照が確認できなければ、既存HTMLを上書きせず理由を返す。
 
-完了チェックポイントの要求、Design・Plan・Implement、該当review、採用済みfeedback、
+チェックポイントの要求、Design・Plan・Implement、該当review、採用済みfeedback、
 `audit.md` を読む。実際の変更は渡されたbaseからheadまでのGit差分で確認する。
 過去の判断を参照するときは採用後の訂正や再計画を照合し、最終版と混同しない。
 差分から確認できる振る舞いと、記録で裏付けられる採用理由を区別する。
@@ -29,7 +31,7 @@ Flowから対象repository、feature directory、完了チェックポイント�
 - 処理、データ、責務の変化が分かる前後比較。複数の変更は目的ごとにまとめ、簡潔な文章と必要な図で説明する。
 - 主要な判断の背景、採用理由、記録のある代替案とその得失。削除・置換では元の振る舞いや責務の行き先と影響。
 - 必須検証の結果、最終レビューの結果、残る制約や未確認事項。
-- 対象の実装commit、review cycle、完了チェックポイント。各説明から成果物の節、判断ID、監査event ID、
+- 対象の実装commit、review cycle、チェックポイント。各説明から成果物の節、判断ID、監査event ID、
   または対象commit上のファイル・行をたどれるようにする。
 
 監査や会話を全文転載せず、判断に必要な情報だけを抽出する。認証情報、機密、個人情報を転記しない。

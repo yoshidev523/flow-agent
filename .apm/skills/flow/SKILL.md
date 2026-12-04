@@ -5,7 +5,7 @@ disable-model-invocation: true
 user-invocable: true
 ---
 
-# Flow 4.11.1
+# Flow 4.12.0
 
 ## 起動と責務
 
@@ -72,7 +72,8 @@ journalはFlowの再開に必要で、cloneやcheckpointには含まれない。
 ```text
 design -> design_review -> plan
 plan(needs_input) -> plan_decision_review -> 回答 -> plan
-plan(ready) -> plan_review -> implement -> implement_review -> completed
+plan(ready) -> plan_review -> implement -> implement_review
+implement_review(passed) -> レポート保存 -> PR作成・行コメント投稿 -> completed
 ```
 
 Flowのみがtransitionでflow-state.ymlを更新する。next_actionは保存せず、検証済み状態から導く。
@@ -108,9 +109,9 @@ phase移行後は検証済みstateから次の操作を取り出し、同じタ�
 7. Implement completedを登録後、start_review implementでflow-implement-reviewerへ委譲する。
    AIはcorrectness/maintainability/project-rulesの3観点、humanはsources/human.mdだけを使う。
    対象Implement・Planとcode snapshotを集約時・完了直前に照合する。
-   passedをcheckpointへ保存してからadvanceで全体完了とし、完了stateもcheckpointへ保存する。
-8. 完了チェックポイントの保存後、応答終了前に[セッションレポート](#完了時のセッションレポート)の手順で
-   `flow-session-reporter` へHTML生成を委譲する。
+   追加scope候補の処理後、passedを検証済みチェックポイントへ保存する。
+8. 同じターンで[完了処理](#完了処理)を行う。PR作成と必要な行コメントの投稿を確認してから
+   advanceで全体完了とし、完了stateをcheckpointとPRブランチへ保存する。
 
 ## Review結果への対応
 
@@ -254,40 +255,50 @@ checkpoint-createの専用commit / local tagとは別に実行する。
 この保存commitと、そのための差分確認・stage・結果確認は監査への追記対象から除外し、
 Git履歴を証跡とする。成功・失敗を記録するためにaudit.mdや他の成果物を再更新しない。
 重要な実装結果やpush・PR作成の結果は記録する。checkpoint内部処理はjournalだけへ残す。
-pushやtagの作成はこの手順に含めず、pushは利用者の明示依頼がある場合だけ行う。
+pushやtagの作成はこの保存手順に含めない。PRのためのpushは、下記の完了処理で行う。
 
-## 完了時のセッションレポート
+## 完了処理
 
-Flowは完了チェックポイント保存後、`flow-session-reporter` に対象repository、feature directory、
-完了チェックポイントのcommit SHA、現行のImplement review cycleとコードsnapshotを渡す。
+### レポートの生成と保存
+
+Implement review通過時のチェックポイントのcommit SHA、対象repository、feature directory、
+現行のImplement review cycleとコードsnapshotを `flow-session-reporter` に渡す。
 サブエージェントは[flow-session-report](../flow-session-report/SKILL.md)で
-`artifacts/session-report.html` を生成する。
-FlowはHTMLの実装commit・review cycle・完了チェックポイントと現在のstate・現行参照を照合し、
-応答終了前の保存commitに含めてpathを返す。
+`artifacts/session-report.html` を生成する。FlowはHTMLの実装commit・review cycle・
+チェックポイントを現行参照と照合し、通常の保存commitに含める。
+同じ対象の完全なHTMLは再利用できる。再計画で対象が変わったら現行のpassedから生成する。
 
-委譲や生成に失敗した場合は、完了状態を保持し、HTMLが未生成または未更新であることと理由を返す。
-完了後の生成中断や再生成依頼は、`resume-check` と完了チェックポイントを照合して生成だけを委譲する。
-同じ対象の完全なHTMLは再利用できる。再計画中やレビュー対象が変わった後は旧HTMLを現行結果として案内せず、
-新しい完了チェックポイントから固定pathのHTMLを更新する。
+### PRの作成と投稿
 
-## PR作成後の行コメント
+1. Flow自身が対象repository・base・headを確認する。実装がローカルのbaseブランチ上にある場合は、
+   現在のcommitから別の作業ブランチを作る。今回の差分を確認し、利用者から許可された範囲で
+   作業ブランチをpushしてGitHub PRを作成する。同じ対象の開いているPRがあれば再利用する。
+   push、PR作成、行コメント投稿の許可が不足していれば、必要な操作をまとめて確認する。
+   PR本文には変更で可能になったこと、主な変更、検証結果を記載する。
+   HTMLを含むcommitへのリンクを載せ、取得してブラウザで開く形式と伝える。
+2. PRのheadがローカルHEADと一致し、検証済み実装とHTMLを含むことを確認する。
+   [flow-pr-annotations](../flow-pr-annotations/SKILL.md)を投稿モードで直接実行する。
+   PR差分と今回のfeatureが重なる箇所を対象とし、コードをレビュー済み差分、成果物をチェックポイントと照合する。
+   対象があれば行コメントを投稿し、GitHubで反映を確認する。候補が0件ならその結果を確認する。
+3. PRのbase/headと行コメントの結果を再確認し、[完了の監査証拠](references/cli.md#implement-reviewからの完了)を
+   `action.completed` に記録する。そのevent IDでadvanceし、完了チェックポイントを保存する。
+   完了stateと監査履歴を保存commitにまとめて同じPRブランチへpushする。
+   PR URL、レポート、コメントの結果、最終保存commitを返す。
 
-完了済みFlowのPR作成依頼はメインエージェントが扱う。PR本文に変更で可能になったことと主な変更を要約する。
-現行HTMLがPRのhead commitに含まれる場合は、そのcommit上のファイルへのリンクを載せ、
-取得してブラウザで開く形式と伝える。
-PR URLが確定したら、メインエージェントが[flow-pr-annotations](../flow-pr-annotations/SKILL.md)を直接実行する。
-PR差分と今回のfeatureの変更が重なる箇所を対象にする。コードはレビュー済み差分と照合し、
-設計・計画などは完了証拠と照合する。対応を確認できた箇所だけを説明する。
-注釈の投稿も依頼されていれば投稿モード、PR作成のみなら下書きモードを使う。
-投稿の結果はPR作成の結果とともに既存の `action.completed` へ記録する。
-中断時はGitHub上の結果を確認してから再開する。
+レポート・PR作成・投稿で失敗した場合は `implement_review` に留まり、未完了の操作と理由を伝える。
+再開時は `resume-check` と現行レビューを確認する。外部操作を繰り返す前にGitHubで対象ブランチ、
+既存PR、投稿済み注釈を照合し、確認済みの操作を再利用する。投稿状態を確認できない場合は完了へ進めない。
+PRのbase/headが変わった場合は差分と注釈を照合し直す。同じ結果の監査eventがあればそのIDでadvanceする。
+完了遷移後に保存や最後のpushが中断した場合は、保存済みの完了遷移とPRを照合して残りの保存・pushを行う。
+完了後のレポート再生成依頼には、完了時に使った検証済みチェックポイントからHTML生成だけを委譲する。
+従来のセッションでは保存済みの完了チェックポイントを使う。
 
 ## 監査と所有
 
 監査の対象・形式・記録経路は[共通の記録方針](references/contracts.md#監査の記録方針)に従う。
 Flowは利用者の判断依頼と回答、feedbackとの対応を記録する。
 completed後に設計・計画・実装の成果物変更が必要なら人間承認付き再計画へ進む。
-同じ完了証拠から派生するセッションレポートの生成・復旧は[完了時のセッションレポート](#完了時のセッションレポート)に従う。
+セッションレポートの生成・復旧は[完了処理](#完了処理)に従う。
 補記は根拠と補記であることを明示し、元日時を推測せず、occurred_atには実測日時を使う。
 state更新、成果物保存、監査への追記は共通CLIだけを使う。監査保存障害では次操作へ進まない。
 新しい中継request/result成果物を設けず、既存artifactの参照で接続する。

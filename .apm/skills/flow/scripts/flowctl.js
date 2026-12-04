@@ -28141,8 +28141,8 @@ function auditView(meta3, events) {
 }
 
 // src/persistence/store.ts
-var import_node_fs4 = __toESM(require("node:fs"), 1);
-var import_node_path3 = __toESM(require("node:path"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
 
 // src/persistence/files.ts
 var import_node_fs2 = __toESM(require("node:fs"), 1);
@@ -28762,8 +28762,398 @@ function validateMeta(meta3, body) {
   return kind;
 }
 
-// src/transitions.ts
+// src/checkpoints.ts
 var import_node_fs3 = __toESM(require("node:fs"), 1);
+var import_node_os = __toESM(require("node:os"), 1);
+var import_node_path3 = __toESM(require("node:path"), 1);
+var import_node_child_process2 = require("node:child_process");
+var import_node_crypto3 = require("node:crypto");
+function git2(cwd, args, input2, env = {}) {
+  const result = (0, import_node_child_process2.spawnSync)("git", args, {
+    cwd,
+    input: input2,
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+    maxBuffer: 16 * 1024 * 1024
+  });
+  requireCondition(
+    result.status === 0,
+    "Git operation failed: " + (result.stderr || result.error?.message || args[0]),
+    true
+  );
+  return result.stdout.trim();
+}
+function repository(store) {
+  return import_node_fs3.default.realpathSync(git2(store.root, ["rev-parse", "--show-toplevel"]));
+}
+function verify(store, repo, checkpoint) {
+  requireCondition(
+    git2(repo, ["rev-parse", "refs/tags/" + checkpoint.tag]) === checkpoint.commit,
+    "Checkpoint tag differs from recorded commit",
+    true
+  );
+  const relative = import_node_path3.default.relative(repo, store.root).split(import_node_path3.default.sep).join("/");
+  for (const ref of checkpoint.artifacts) {
+    const result = (0, import_node_child_process2.spawnSync)(
+      "git",
+      [
+        "show",
+        checkpoint.commit + ":" + [relative, ref.path].filter(Boolean).join("/")
+      ],
+      { cwd: repo }
+    );
+    requireCondition(result.status === 0, "Checkpoint artifact is missing");
+    requireCondition(
+      (0, import_node_crypto3.createHash)("sha256").update(result.stdout).digest("hex") === ref.sha256,
+      "Checkpoint artifact digest mismatch"
+    );
+  }
+}
+function verifyDelivery(store, state, eventId2, repo) {
+  const events = store.events()[1];
+  const delivery = events.find((event) => event.event_id === eventId2);
+  requireCondition(
+    delivery?.event_type === "action.completed" && delivery.actor === "flow" && delivery.run_id === state.run_id && delivery.data.action === "deliver_pull_request",
+    "Implement completion requires recorded PR delivery",
+    true
+  );
+  const [head, reportSha, prUrl, ...reviewUrls] = delivery.data.evidence;
+  const reviewPrefix = prUrl + "#pullrequestreview-";
+  const annotationsConfirmed = delivery.data.result === "annotations_posted" && reviewUrls.length > 0 && reviewUrls.every(
+    (url2) => url2.startsWith(reviewPrefix) && /^\d+$/.test(url2.slice(reviewPrefix.length))
+  );
+  requireCondition(
+    /^[0-9a-f]{40,64}$/.test(head) && /^[0-9a-f]{64}$/.test(reportSha) && /^https:\/\/[^/\s?#]+\/[^/\s?#]+\/[^/\s?#]+\/pull\/[1-9]\d*$/.test(prUrl) && (annotationsConfirmed || delivery.data.result === "no_annotations" && reviewUrls.length === 0),
+    "Invalid PR delivery evidence",
+    true
+  );
+  const checkpointEvent = events.find(
+    (event) => delivery.caused_by.includes(event.event_id) && event.event_type === "checkpoint.completed" && event.run_id === state.run_id
+  );
+  requireCondition(checkpointEvent, "PR delivery requires a review checkpoint", true);
+  const checkpoint = checkpointEvent.data.checkpoint;
+  const review = state.reviews.implement;
+  verify(store, repo, checkpoint);
+  const feature = import_node_path3.default.relative(repo, store.root).split(import_node_path3.default.sep).join("/");
+  const checkpointTree = checkpoint.commit + ":" + feature + "/";
+  const savedState = FlowStateSchema.parse(
+    load(git2(repo, ["show", checkpointTree + "flow-state.yml"]))
+  );
+  requireCondition(
+    review && savedState.run_id === state.run_id && savedState.phase === "implement_review" && savedState.state === "running" && equal(savedState.reviews.implement, review) && equal(savedState.artifacts, state.artifacts),
+    "PR delivery checkpoint differs from current Implement review or artifacts",
+    true
+  );
+  const reviewBlob = git2(repo, [
+    "hash-object",
+    "--no-filters",
+    "--",
+    store.path(review.path)
+  ]);
+  requireCondition(
+    git2(repo, ["rev-parse", "--verify", checkpointTree + review.path]) === reviewBlob,
+    "PR delivery checkpoint differs from current Implement review",
+    true
+  );
+  requireCondition(
+    git2(repo, ["rev-parse", "HEAD"]) === head,
+    "PR delivery head differs from local HEAD",
+    true
+  );
+  const report = "artifacts/session-report.html";
+  const reportPath = store.path(report);
+  requireCondition(
+    import_node_fs3.default.existsSync(reportPath) && import_node_fs3.default.lstatSync(import_node_path3.default.join(store.root, report)).isFile() && digest(import_node_fs3.default.readFileSync(reportPath)) === reportSha,
+    "Missing or stale PR delivery report",
+    true
+  );
+  const reportEntry = git2(repo, [
+    "ls-tree",
+    "--format=%(objectmode) %(objectname)",
+    head,
+    "--",
+    ":(literal)" + feature + "/" + report
+  ]);
+  const reportBlob = git2(repo, ["hash-object", "--no-filters", "--", reportPath]);
+  requireCondition(
+    reportEntry === "100644 " + reportBlob || reportEntry === "100755 " + reportBlob,
+    "PR head lacks the verified session report",
+    true
+  );
+}
+function createCheckpoint(store, request) {
+  requireCondition(
+    CheckpointRequestSchema.safeParse(request).success,
+    "Invalid checkpoint request"
+  );
+  store.ensureAudit();
+  store.consistent(request.request_id);
+  const repo = repository(store), events = store.events()[1];
+  const prepared = events.find(
+    (e) => e.event_key === request.request_id + ":checkpoint-prepared"
+  );
+  if (prepared) {
+    requireCondition(
+      prepared.data.request_sha256 === fingerprint(request),
+      "Checkpoint request ID reused with different content"
+    );
+    const done = events.find(
+      (e) => e.event_key === request.request_id + ":checkpoint-completed"
+    );
+    requireCondition(done, "Checkpoint interrupted; use checkpoint-recover", true);
+    verify(store, repo, done.data.checkpoint);
+    return done.data.checkpoint;
+  }
+  const feature = import_node_path3.default.relative(repo, store.root).split(import_node_path3.default.sep).join("/");
+  requireCondition(
+    feature !== "" && !feature.startsWith("../"),
+    "Feature must be inside a Git repository subdirectory"
+  );
+  const selected = [.../* @__PURE__ */ new Set([feature, ...request.paths])];
+  for (const name of selected) {
+    requireCondition(
+      typeof name === "string" && name.length && !import_node_path3.default.isAbsolute(name) && !name.split(/[\\/]/).some((p) => p === ".." || p === ".git") && !name.startsWith(":"),
+      "Invalid checkpoint path"
+    );
+    const candidate = import_node_path3.default.resolve(repo, name);
+    if (import_node_fs3.default.existsSync(candidate))
+      requireCondition(
+        import_node_fs3.default.realpathSync(candidate).startsWith(repo + import_node_path3.default.sep),
+        "Checkpoint path escapes repository"
+      );
+  }
+  const state = store.state();
+  store.resumeCheck();
+  requireCondition(
+    !state.active_invocation && !state.replan?.approved,
+    "Checkpoint requires idle state",
+    true
+  );
+  for (const id of request.decision_event_ids)
+    requireCondition(
+      events.some(
+        (e) => e.event_id === id && e.run_id === state.run_id && ["decision.made", "interaction.received"].includes(e.event_type)
+      ),
+      "Unknown checkpoint decision event"
+    );
+  const tag = `flow/${state.feature_id}/${state.run_id}/${request.checkpoint_id}`;
+  const existing = (0, import_node_child_process2.spawnSync)(
+    "git",
+    ["show-ref", "--verify", "--quiet", "refs/tags/" + tag],
+    { cwd: repo }
+  );
+  requireCondition(existing.status === 1, "Checkpoint tag already exists", true);
+  git2(repo, ["check-ref-format", "refs/tags/" + tag]);
+  const parent = git2(repo, ["rev-parse", "HEAD"]);
+  const start = store.append(
+    "action.started",
+    {
+      action: "checkpoint:" + request.checkpoint_id,
+      detail: JSON.stringify({
+        request_sha256: fingerprint(request),
+        reason: request.reason
+      })
+    },
+    request.request_id + ":checkpoint-start",
+    "flow",
+    state.run_id
+  );
+  const temporary = import_node_fs3.default.mkdtempSync(
+    import_node_path3.default.join(import_node_os.default.tmpdir(), "flow-checkpoint-index-")
+  );
+  let commit;
+  try {
+    const env = { GIT_INDEX_FILE: import_node_path3.default.join(temporary, "index") };
+    const journalGlob = `**/${JOURNAL}`;
+    git2(repo, ["read-tree", parent], void 0, env);
+    git2(
+      repo,
+      ["add", "-f", "--", ...selected, `:(glob,exclude)${journalGlob}`],
+      void 0,
+      env
+    );
+    git2(
+      repo,
+      [
+        "rm",
+        "-r",
+        "--cached",
+        "--ignore-unmatch",
+        "--",
+        `:(glob)${journalGlob}`,
+        feature + "/.flowctl.lock",
+        feature + "/.flowctl.lock.recovery"
+      ],
+      void 0,
+      env
+    );
+    const tree2 = git2(repo, ["write-tree"], void 0, env);
+    commit = git2(
+      repo,
+      ["commit-tree", tree2, "-p", parent],
+      `Flow checkpoint ${request.checkpoint_id}
+
+${request.reason}
+`
+    );
+  } finally {
+    import_node_fs3.default.rmSync(temporary, { recursive: true, force: true });
+  }
+  const checkpoint = {
+    checkpoint_id: request.checkpoint_id,
+    tag,
+    commit,
+    parent,
+    paths: selected,
+    artifacts: Object.values(state.artifacts).filter(Boolean),
+    audit_event_id: start.event_id,
+    decision_event_ids: request.decision_event_ids
+  };
+  const saved = store.append(
+    "checkpoint.prepared",
+    { checkpoint, request_sha256: fingerprint(request) },
+    request.request_id + ":checkpoint-prepared",
+    "flow",
+    state.run_id,
+    null,
+    [start.event_id]
+  );
+  git2(repo, [
+    "update-ref",
+    "refs/tags/" + tag,
+    commit,
+    "0".repeat(commit.length)
+  ]);
+  verify(store, repo, checkpoint);
+  store.append(
+    "checkpoint.completed",
+    { checkpoint },
+    request.request_id + ":checkpoint-completed",
+    "flow",
+    state.run_id,
+    null,
+    [saved.event_id]
+  );
+  return checkpoint;
+}
+function recoverCheckpoint(store, request) {
+  requireCondition(
+    CheckpointRecoverSchema.safeParse(request).success,
+    "Invalid checkpoint recovery request"
+  );
+  store.consistent(request.request_id);
+  const events = store.events()[1], prepared = events.find(
+    (e) => e.event_key === request.request_id + ":checkpoint-prepared"
+  );
+  requireCondition(prepared, "Missing prepared checkpoint");
+  const checkpoint = prepared.data.checkpoint, repo = repository(store);
+  const exists = (0, import_node_child_process2.spawnSync)(
+    "git",
+    ["show-ref", "--verify", "--quiet", "refs/tags/" + checkpoint.tag],
+    { cwd: repo }
+  );
+  if (exists.status === 1) {
+    requireCondition(
+      request.create_missing_tag,
+      "Checkpoint tag is missing; explicit create_missing_tag is required",
+      true
+    );
+    requireCondition(
+      git2(repo, ["cat-file", "-t", checkpoint.commit]) === "commit",
+      "Checkpoint commit is missing"
+    );
+    git2(repo, [
+      "update-ref",
+      "refs/tags/" + checkpoint.tag,
+      checkpoint.commit,
+      "0".repeat(checkpoint.commit.length)
+    ]);
+  }
+  verify(store, repo, checkpoint);
+  store.append(
+    "checkpoint.completed",
+    { checkpoint },
+    request.request_id + ":checkpoint-completed",
+    "flow",
+    prepared.run_id,
+    null,
+    [prepared.event_id]
+  );
+  return checkpoint;
+}
+function restoreCheckpoint(store, request) {
+  requireCondition(
+    CheckpointRestoreSchema.safeParse(request).success,
+    "Invalid checkpoint restore request"
+  );
+  store.consistent();
+  const repo = repository(store), events = store.events()[1];
+  const event = events.find(
+    (e) => e.event_type === "checkpoint.completed" && e.data.checkpoint.checkpoint_id === request.checkpoint_id
+  );
+  requireCondition(event, "Unknown completed checkpoint");
+  const checkpoint = event.data.checkpoint;
+  verify(store, repo, checkpoint);
+  git2(repo, ["check-ref-format", "refs/heads/" + request.branch]);
+  const key = "checkpoint-restore:" + request.request_id;
+  const previous = events.find((e) => e.event_key === key);
+  if (previous)
+    requireCondition(
+      equal(previous.data.evidence, [checkpoint.commit, request.branch]),
+      "Restore request ID reused"
+    );
+  const branch = (0, import_node_child_process2.spawnSync)(
+    "git",
+    ["rev-parse", "--verify", "refs/heads/" + request.branch],
+    { cwd: repo, encoding: "utf8" }
+  );
+  if (branch.status === 0) {
+    const started = events.find((e) => e.event_key === key + ":started");
+    requireCondition(
+      (previous || started && started.data.detail === JSON.stringify({
+        commit: checkpoint.commit,
+        branch: request.branch
+      })) && branch.stdout.trim() === checkpoint.commit,
+      "Restore branch already exists",
+      true
+    );
+  } else {
+    store.append(
+      "action.started",
+      {
+        action: key,
+        detail: JSON.stringify({
+          commit: checkpoint.commit,
+          branch: request.branch
+        })
+      },
+      key + ":started",
+      "flow",
+      event.run_id
+    );
+    git2(repo, [
+      "update-ref",
+      "refs/heads/" + request.branch,
+      checkpoint.commit,
+      "0".repeat(checkpoint.commit.length)
+    ]);
+  }
+  store.append(
+    "action.completed",
+    {
+      action: key,
+      result: "\u5FA9\u5E30\u7528branch\u3092\u4F5C\u6210\u3002checkout\u3068Flow\u518D\u958B\u306F\u672A\u5B9F\u65BD\u3002",
+      evidence: [checkpoint.commit, request.branch]
+    },
+    key,
+    "flow",
+    event.run_id
+  );
+  return { commit: checkpoint.commit, branch: request.branch };
+}
+
+// src/transitions.ts
+var import_node_fs4 = __toESM(require("node:fs"), 1);
 
 // src/replanning.ts
 function replanTransition(store, state, action, args, evidence) {
@@ -29869,7 +30259,6 @@ function transition(store, request) {
     state.review_mode[stage === "implement" ? "implement" : stage === "design" ? "design" : "plan"] = mode;
     state.active_review = null;
   } else if (action === "advance") {
-    fields();
     running();
     if (["design_review", "plan_review", "implement_review"].includes(state.phase)) {
       const result = store.reviewResult(state);
@@ -29894,6 +30283,8 @@ function transition(store, request) {
           "Implement is not completed against active Plan"
         );
         store.checkDocumentInputs(im);
+        fields("delivery_event_id");
+        verifyDelivery(store, state, args.delivery_event_id, im.code.repository);
         Object.assign(state, {
           phase: "completed",
           state: "completed",
@@ -29902,6 +30293,7 @@ function transition(store, request) {
           pending_feedback: null
         });
       } else {
+        fields();
         const phase = state.phase === "design_review" ? "plan" : "implement";
         Object.assign(state, {
           phase,
@@ -29944,7 +30336,7 @@ function transition(store, request) {
   state.updated_at = now();
   state.last_transition_event_id = eventId(store.events()[1].length + 2);
   validateMeta(state);
-  const before = digest(import_node_fs3.default.readFileSync(store.path("flow-state.yml"))), afterData = dump(state);
+  const before = digest(import_node_fs4.default.readFileSync(store.path("flow-state.yml"))), afterData = dump(state);
   const prepared = store.append(
     "flow.transition_prepared",
     {
@@ -29995,10 +30387,10 @@ var Store = class extends Files {
   document(name) {
     const p = this.path(name);
     requireCondition(
-      import_node_fs4.default.existsSync(p) && import_node_fs4.default.statSync(p).isFile(),
+      import_node_fs5.default.existsSync(p) && import_node_fs5.default.statSync(p).isFile(),
       "Missing artifact: " + name
     );
-    const raw = import_node_fs4.default.readFileSync(p);
+    const raw = import_node_fs5.default.readFileSync(p);
     const [meta3, body] = markdown(utf8(raw));
     validateMeta(meta3, body);
     return [
@@ -30015,7 +30407,7 @@ var Store = class extends Files {
   }
   state() {
     const meta3 = object2(
-      load(utf8(import_node_fs4.default.readFileSync(this.path("flow-state.yml"))))
+      load(utf8(import_node_fs5.default.readFileSync(this.path("flow-state.yml"))))
     );
     validateMeta(meta3);
     return meta3;
@@ -30023,10 +30415,10 @@ var Store = class extends Files {
   events() {
     const p = this.path(JOURNAL);
     requireCondition(
-      import_node_fs4.default.existsSync(p),
+      import_node_fs5.default.existsSync(p),
       "Missing .flow/journal.md; legacy audit.md requires audit-migrate"
     );
-    return this.parseEvents(utf8(import_node_fs4.default.readFileSync(p)));
+    return this.parseEvents(utf8(import_node_fs5.default.readFileSync(p)));
   }
   parseEvents(raw) {
     const [meta3, body] = markdown(raw);
@@ -30108,12 +30500,12 @@ var Store = class extends Files {
 \`\`\`yaml
 ${dump(event)}\`\`\`
 `;
-    const fd = import_node_fs4.default.openSync(this.path(JOURNAL), "a");
+    const fd = import_node_fs5.default.openSync(this.path(JOURNAL), "a");
     try {
-      import_node_fs4.default.writeFileSync(fd, record2);
-      import_node_fs4.default.fsyncSync(fd);
+      import_node_fs5.default.writeFileSync(fd, record2);
+      import_node_fs5.default.fsyncSync(fd);
     } finally {
-      import_node_fs4.default.closeSync(fd);
+      import_node_fs5.default.closeSync(fd);
     }
     this.syncAudit();
     return event;
@@ -30300,7 +30692,7 @@ ${dump(event)}\`\`\`
     let failure2 = null;
     let projectKnowledge;
     for (const sourcePath of paths) {
-      if (!import_node_fs4.default.existsSync(this.path(sourcePath))) {
+      if (!import_node_fs5.default.existsSync(this.path(sourcePath))) {
         if (!failure2 || failure2.kind !== "contract")
           failure2 = {
             kind: "execution",
@@ -30374,14 +30766,14 @@ ${dump(event)}\`\`\`
   }
   checkKnowledgeDocuments(meta3) {
     for (const d of meta3.project_knowledge?.documents ?? []) {
-      if (d.status !== "available" || !import_node_path3.default.isAbsolute(d.location)) continue;
+      if (d.status !== "available" || !import_node_path4.default.isAbsolute(d.location)) continue;
       requireCondition(
-        import_node_fs4.default.existsSync(d.location) && import_node_fs4.default.statSync(d.location).isFile(),
+        import_node_fs5.default.existsSync(d.location) && import_node_fs5.default.statSync(d.location).isFile(),
         "Missing knowledge document: " + d.location,
         true
       );
       requireCondition(
-        digest(import_node_fs4.default.readFileSync(d.location)) === d.sha256,
+        digest(import_node_fs5.default.readFileSync(d.location)) === d.sha256,
         "Stale knowledge document: " + d.location,
         true
       );
@@ -30538,22 +30930,22 @@ ${dump(event)}\`\`\`
   syncAudit() {
     const [meta3, events] = this.events();
     const expected = Buffer.from(auditView(meta3, events));
-    if (!import_node_fs4.default.existsSync(this.path("audit.md")) || !import_node_fs4.default.readFileSync(this.path("audit.md")).equals(expected))
+    if (!import_node_fs5.default.existsSync(this.path("audit.md")) || !import_node_fs5.default.readFileSync(this.path("audit.md")).equals(expected))
       this.atomic("audit.md", expected);
     return events.length;
   }
   migrateAudit() {
-    if (!import_node_fs4.default.existsSync(this.path(JOURNAL))) {
-      const original = import_node_fs4.default.readFileSync(this.path("audit.md"));
+    if (!import_node_fs5.default.existsSync(this.path(JOURNAL))) {
+      const original = import_node_fs5.default.readFileSync(this.path("audit.md"));
       this.parseEvents(utf8(original));
       this.atomic(JOURNAL, original);
     }
     return { events: this.syncAudit(), journal: JOURNAL };
   }
   ensureAudit() {
-    if (import_node_fs4.default.existsSync(this.path(JOURNAL))) return;
+    if (import_node_fs5.default.existsSync(this.path(JOURNAL))) return;
     requireCondition(
-      !import_node_fs4.default.existsSync(this.path("audit.md")),
+      !import_node_fs5.default.existsSync(this.path("audit.md")),
       "Legacy audit.md requires explicit audit-migrate",
       true
     );
@@ -30562,7 +30954,7 @@ ${dump(event)}\`\`\`
       render(
         {
           schema_version: "flow/audit-log-v1",
-          feature_id: import_node_path3.default.basename(this.root),
+          feature_id: import_node_path4.default.basename(this.root),
           created_at: now()
         },
         "# \u76E3\u67FB\u30ED\u30B0\n"
@@ -30618,12 +31010,12 @@ ${dump(event)}\`\`\`
     const [meta3, draftBody] = markdown(request.document);
     let body = draftBody;
     if (meta3.schema_version === "flow/phase-feedback-v2" && name === "feedback/" + meta3.phase + "/next") {
-      const directory = this.path("feedback/" + meta3.phase), numbers = import_node_fs4.default.existsSync(directory) ? import_node_fs4.default.readdirSync(directory).filter((p2) => /^feedback-[0-9]{4,}\.md$/.test(p2)).map((p2) => Number(p2.slice(9, -3))) : [];
+      const directory = this.path("feedback/" + meta3.phase), numbers = import_node_fs5.default.existsSync(directory) ? import_node_fs5.default.readdirSync(directory).filter((p2) => /^feedback-[0-9]{4,}\.md$/.test(p2)).map((p2) => Number(p2.slice(9, -3))) : [];
       name = `feedback/${meta3.phase}/feedback-${String(Math.max(0, ...numbers) + 1).padStart(4, "0")}.md`;
     }
     const p = this.path(name), kind = KINDS[meta3.schema_version];
     const syncing = meta3.producer === "flow-artifact-sync";
-    if (import_node_fs4.default.existsSync(this.path("flow-state.yml"))) {
+    if (import_node_fs5.default.existsSync(this.path("flow-state.yml"))) {
       const current = this.state();
       requireCondition(
         !activeInterrupt(current) || kind === "phase-feedback",
@@ -30631,7 +31023,7 @@ ${dump(event)}\`\`\`
         true
       );
     }
-    if (syncing && import_node_fs4.default.existsSync(this.path("flow-state.yml"))) {
+    if (syncing && import_node_fs5.default.existsSync(this.path("flow-state.yml"))) {
       requireCondition(
         !this.state().replan || this.state().replan?.approved,
         "Replan is awaiting human approval",
@@ -30648,7 +31040,7 @@ ${dump(event)}\`\`\`
       "publish only accepts phase documents"
     );
     let old = null, oldBody = "", before = null;
-    if (import_node_fs4.default.existsSync(p)) [old, oldBody, before] = this.document(name);
+    if (import_node_fs5.default.existsSync(p)) [old, oldBody, before] = this.document(name);
     if (syncing) {
       requireCondition(old !== null, "Sync only updates existing artifacts", true);
       if (kind === "implement-artifact")
@@ -30825,7 +31217,7 @@ ${dump(event)}\`\`\`
       "Invalid init request"
     );
     requireCondition(
-      !import_node_fs4.default.existsSync(this.path("flow-state.yml")) && !import_node_fs4.default.existsSync(this.path("audit.md")) && !import_node_fs4.default.existsSync(this.path(JOURNAL)),
+      !import_node_fs5.default.existsSync(this.path("flow-state.yml")) && !import_node_fs5.default.existsSync(this.path("audit.md")) && !import_node_fs5.default.existsSync(this.path(JOURNAL)),
       "Feature already initialized",
       true
     );
@@ -31016,7 +31408,7 @@ ${dump(event)}\`\`\`
     let [, events] = this.events();
     this.syncAudit();
     const standalone = !events.some((e) => e.event_type === "flow.started");
-    if (!import_node_fs4.default.existsSync(this.path("flow-state.yml")) && !standalone) {
+    if (!import_node_fs5.default.existsSync(this.path("flow-state.yml")) && !standalone) {
       const started = events.filter((e) => e.event_type === "flow.started");
       requireCondition(
         started.length === 1,
@@ -31031,7 +31423,7 @@ ${dump(event)}\`\`\`
     for (const event of pending) {
       requireCondition(recover, "Unfinished persistence operation; use --recover", true);
       const data = event.data, p = data.target_path && event.event_type === "artifact.update_prepared" ? data.target_path : "flow-state.yml";
-      const current = import_node_fs4.default.existsSync(this.path(p)) ? digest(import_node_fs4.default.readFileSync(this.path(p))) : null, after = event.event_type === "artifact.update_prepared" ? data.after.sha256 : data.after_sha256, key = event.event_key.replace(/:prepared$/, "");
+      const current = import_node_fs5.default.existsSync(this.path(p)) ? digest(import_node_fs5.default.readFileSync(this.path(p))) : null, after = event.event_type === "artifact.update_prepared" ? data.after.sha256 : data.after_sha256, key = event.event_key.replace(/:prepared$/, "");
       if (current === after) {
         let type, payload;
         if (event.event_type === "artifact.update_prepared") {
@@ -31159,326 +31551,8 @@ ${dump(event)}\`\`\`
   }
 };
 
-// src/checkpoints.ts
-var import_node_fs5 = __toESM(require("node:fs"), 1);
-var import_node_os = __toESM(require("node:os"), 1);
-var import_node_path4 = __toESM(require("node:path"), 1);
-var import_node_child_process2 = require("node:child_process");
-var import_node_crypto3 = require("node:crypto");
-function git2(cwd, args, input2, env = {}) {
-  const result = (0, import_node_child_process2.spawnSync)("git", args, {
-    cwd,
-    input: input2,
-    encoding: "utf8",
-    env: { ...process.env, ...env },
-    maxBuffer: 16 * 1024 * 1024
-  });
-  requireCondition(
-    result.status === 0,
-    "Git operation failed: " + (result.stderr || result.error?.message || args[0]),
-    true
-  );
-  return result.stdout.trim();
-}
-function repository(store) {
-  return import_node_fs5.default.realpathSync(git2(store.root, ["rev-parse", "--show-toplevel"]));
-}
-function verify(store, repo, checkpoint) {
-  requireCondition(
-    git2(repo, ["rev-parse", "refs/tags/" + checkpoint.tag]) === checkpoint.commit,
-    "Checkpoint tag differs from recorded commit",
-    true
-  );
-  const relative = import_node_path4.default.relative(repo, store.root).split(import_node_path4.default.sep).join("/");
-  for (const ref of checkpoint.artifacts) {
-    const result = (0, import_node_child_process2.spawnSync)(
-      "git",
-      [
-        "show",
-        checkpoint.commit + ":" + [relative, ref.path].filter(Boolean).join("/")
-      ],
-      { cwd: repo }
-    );
-    requireCondition(result.status === 0, "Checkpoint artifact is missing");
-    requireCondition(
-      (0, import_node_crypto3.createHash)("sha256").update(result.stdout).digest("hex") === ref.sha256,
-      "Checkpoint artifact digest mismatch"
-    );
-  }
-}
-function createCheckpoint(store, request) {
-  requireCondition(
-    CheckpointRequestSchema.safeParse(request).success,
-    "Invalid checkpoint request"
-  );
-  store.ensureAudit();
-  store.consistent(request.request_id);
-  const repo = repository(store), events = store.events()[1];
-  const prepared = events.find(
-    (e) => e.event_key === request.request_id + ":checkpoint-prepared"
-  );
-  if (prepared) {
-    requireCondition(
-      prepared.data.request_sha256 === fingerprint(request),
-      "Checkpoint request ID reused with different content"
-    );
-    const done = events.find(
-      (e) => e.event_key === request.request_id + ":checkpoint-completed"
-    );
-    requireCondition(done, "Checkpoint interrupted; use checkpoint-recover", true);
-    verify(store, repo, done.data.checkpoint);
-    return done.data.checkpoint;
-  }
-  const feature = import_node_path4.default.relative(repo, store.root).split(import_node_path4.default.sep).join("/");
-  requireCondition(
-    feature !== "" && !feature.startsWith("../"),
-    "Feature must be inside a Git repository subdirectory"
-  );
-  const selected = [.../* @__PURE__ */ new Set([feature, ...request.paths])];
-  for (const name of selected) {
-    requireCondition(
-      typeof name === "string" && name.length && !import_node_path4.default.isAbsolute(name) && !name.split(/[\\/]/).some((p) => p === ".." || p === ".git") && !name.startsWith(":"),
-      "Invalid checkpoint path"
-    );
-    const candidate = import_node_path4.default.resolve(repo, name);
-    if (import_node_fs5.default.existsSync(candidate))
-      requireCondition(
-        import_node_fs5.default.realpathSync(candidate).startsWith(repo + import_node_path4.default.sep),
-        "Checkpoint path escapes repository"
-      );
-  }
-  const state = store.state();
-  store.resumeCheck();
-  requireCondition(
-    !state.active_invocation && !state.replan?.approved,
-    "Checkpoint requires idle state",
-    true
-  );
-  for (const id of request.decision_event_ids)
-    requireCondition(
-      events.some(
-        (e) => e.event_id === id && e.run_id === state.run_id && ["decision.made", "interaction.received"].includes(e.event_type)
-      ),
-      "Unknown checkpoint decision event"
-    );
-  const tag = `flow/${state.feature_id}/${state.run_id}/${request.checkpoint_id}`;
-  const existing = (0, import_node_child_process2.spawnSync)(
-    "git",
-    ["show-ref", "--verify", "--quiet", "refs/tags/" + tag],
-    { cwd: repo }
-  );
-  requireCondition(existing.status === 1, "Checkpoint tag already exists", true);
-  git2(repo, ["check-ref-format", "refs/tags/" + tag]);
-  const parent = git2(repo, ["rev-parse", "HEAD"]);
-  const start = store.append(
-    "action.started",
-    {
-      action: "checkpoint:" + request.checkpoint_id,
-      detail: JSON.stringify({
-        request_sha256: fingerprint(request),
-        reason: request.reason
-      })
-    },
-    request.request_id + ":checkpoint-start",
-    "flow",
-    state.run_id
-  );
-  const temporary = import_node_fs5.default.mkdtempSync(
-    import_node_path4.default.join(import_node_os.default.tmpdir(), "flow-checkpoint-index-")
-  );
-  let commit;
-  try {
-    const env = { GIT_INDEX_FILE: import_node_path4.default.join(temporary, "index") };
-    const journalGlob = `**/${JOURNAL}`;
-    git2(repo, ["read-tree", parent], void 0, env);
-    git2(
-      repo,
-      ["add", "-f", "--", ...selected, `:(glob,exclude)${journalGlob}`],
-      void 0,
-      env
-    );
-    git2(
-      repo,
-      [
-        "rm",
-        "-r",
-        "--cached",
-        "--ignore-unmatch",
-        "--",
-        `:(glob)${journalGlob}`,
-        feature + "/.flowctl.lock",
-        feature + "/.flowctl.lock.recovery"
-      ],
-      void 0,
-      env
-    );
-    const tree2 = git2(repo, ["write-tree"], void 0, env);
-    commit = git2(
-      repo,
-      ["commit-tree", tree2, "-p", parent],
-      `Flow checkpoint ${request.checkpoint_id}
-
-${request.reason}
-`
-    );
-  } finally {
-    import_node_fs5.default.rmSync(temporary, { recursive: true, force: true });
-  }
-  const checkpoint = {
-    checkpoint_id: request.checkpoint_id,
-    tag,
-    commit,
-    parent,
-    paths: selected,
-    artifacts: Object.values(state.artifacts).filter(Boolean),
-    audit_event_id: start.event_id,
-    decision_event_ids: request.decision_event_ids
-  };
-  const saved = store.append(
-    "checkpoint.prepared",
-    { checkpoint, request_sha256: fingerprint(request) },
-    request.request_id + ":checkpoint-prepared",
-    "flow",
-    state.run_id,
-    null,
-    [start.event_id]
-  );
-  git2(repo, [
-    "update-ref",
-    "refs/tags/" + tag,
-    commit,
-    "0".repeat(commit.length)
-  ]);
-  verify(store, repo, checkpoint);
-  store.append(
-    "checkpoint.completed",
-    { checkpoint },
-    request.request_id + ":checkpoint-completed",
-    "flow",
-    state.run_id,
-    null,
-    [saved.event_id]
-  );
-  return checkpoint;
-}
-function recoverCheckpoint(store, request) {
-  requireCondition(
-    CheckpointRecoverSchema.safeParse(request).success,
-    "Invalid checkpoint recovery request"
-  );
-  store.consistent(request.request_id);
-  const events = store.events()[1], prepared = events.find(
-    (e) => e.event_key === request.request_id + ":checkpoint-prepared"
-  );
-  requireCondition(prepared, "Missing prepared checkpoint");
-  const checkpoint = prepared.data.checkpoint, repo = repository(store);
-  const exists = (0, import_node_child_process2.spawnSync)(
-    "git",
-    ["show-ref", "--verify", "--quiet", "refs/tags/" + checkpoint.tag],
-    { cwd: repo }
-  );
-  if (exists.status === 1) {
-    requireCondition(
-      request.create_missing_tag,
-      "Checkpoint tag is missing; explicit create_missing_tag is required",
-      true
-    );
-    requireCondition(
-      git2(repo, ["cat-file", "-t", checkpoint.commit]) === "commit",
-      "Checkpoint commit is missing"
-    );
-    git2(repo, [
-      "update-ref",
-      "refs/tags/" + checkpoint.tag,
-      checkpoint.commit,
-      "0".repeat(checkpoint.commit.length)
-    ]);
-  }
-  verify(store, repo, checkpoint);
-  store.append(
-    "checkpoint.completed",
-    { checkpoint },
-    request.request_id + ":checkpoint-completed",
-    "flow",
-    prepared.run_id,
-    null,
-    [prepared.event_id]
-  );
-  return checkpoint;
-}
-function restoreCheckpoint(store, request) {
-  requireCondition(
-    CheckpointRestoreSchema.safeParse(request).success,
-    "Invalid checkpoint restore request"
-  );
-  store.consistent();
-  const repo = repository(store), events = store.events()[1];
-  const event = events.find(
-    (e) => e.event_type === "checkpoint.completed" && e.data.checkpoint.checkpoint_id === request.checkpoint_id
-  );
-  requireCondition(event, "Unknown completed checkpoint");
-  const checkpoint = event.data.checkpoint;
-  verify(store, repo, checkpoint);
-  git2(repo, ["check-ref-format", "refs/heads/" + request.branch]);
-  const key = "checkpoint-restore:" + request.request_id;
-  const previous = events.find((e) => e.event_key === key);
-  if (previous)
-    requireCondition(
-      equal(previous.data.evidence, [checkpoint.commit, request.branch]),
-      "Restore request ID reused"
-    );
-  const branch = (0, import_node_child_process2.spawnSync)(
-    "git",
-    ["rev-parse", "--verify", "refs/heads/" + request.branch],
-    { cwd: repo, encoding: "utf8" }
-  );
-  if (branch.status === 0) {
-    const started = events.find((e) => e.event_key === key + ":started");
-    requireCondition(
-      (previous || started && started.data.detail === JSON.stringify({
-        commit: checkpoint.commit,
-        branch: request.branch
-      })) && branch.stdout.trim() === checkpoint.commit,
-      "Restore branch already exists",
-      true
-    );
-  } else {
-    store.append(
-      "action.started",
-      {
-        action: key,
-        detail: JSON.stringify({
-          commit: checkpoint.commit,
-          branch: request.branch
-        })
-      },
-      key + ":started",
-      "flow",
-      event.run_id
-    );
-    git2(repo, [
-      "update-ref",
-      "refs/heads/" + request.branch,
-      checkpoint.commit,
-      "0".repeat(checkpoint.commit.length)
-    ]);
-  }
-  store.append(
-    "action.completed",
-    {
-      action: key,
-      result: "\u5FA9\u5E30\u7528branch\u3092\u4F5C\u6210\u3002checkout\u3068Flow\u518D\u958B\u306F\u672A\u5B9F\u65BD\u3002",
-      evidence: [checkpoint.commit, request.branch]
-    },
-    key,
-    "flow",
-    event.run_id
-  );
-  return { commit: checkpoint.commit, branch: request.branch };
-}
-
 // src/cli.ts
-var help = `flowctl 4.11.1 \u2014 Flow persistence and contract guards
+var help = `flowctl 4.12.0 \u2014 Flow persistence and contract guards
 Usage: node flowctl.js --root FEATURE COMMAND [OPTIONS]
 Commands: init, publish, transition, audit-append, code-snapshot, review-check --request FILE|-
           validate PATH [--references]
@@ -31489,7 +31563,7 @@ Options: --version, --help
 async function main(argv = process.argv.slice(2)) {
   try {
     if (argv.includes("--version")) {
-      console.log("flowctl 4.11.1");
+      console.log("flowctl 4.12.0");
       return 0;
     }
     if (argv.includes("--help") || argv.includes("-h")) {
