@@ -241,7 +241,9 @@ decision reviewの`passed`は質問提示の根拠、最終reviewの`passed`はI
 します。
 Implementのcompletedは作業完了を示し、Flow完了にはコードsnapshotを固定したImplement reviewのpassedを必須とします。
 実装レビュー通過時のチェックポイントからHTMLを生成し、通常の保存commitへ含めます。
-Flow自身がPRを作成し、独立した`flow-pr-annotations`を投稿モードで実行します。
+Flowの明示呼び出しでは、Flow自身が既定で作業ブランチをpushしてPRを作成し、
+独立した`flow-pr-annotations`を投稿モードで実行します。
+利用者が公開を除外した場合は、レビュー通過後のローカル保存まで行い、`implement_review` に留まります。
 PRと必要な行コメントの投稿、または注釈候補が0件であることを確認してから`completed`へ進みます。
 完了チェックポイントを保存し、完了stateと監査履歴を同じPRブランチへ反映します。
 新しい正規化feedbackがある場合だけcompleted Implementを修正し、必須検証・commit・新cycle reviewを行います。
