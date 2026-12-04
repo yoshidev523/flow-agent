@@ -1,9 +1,9 @@
 schema_version: flow/flow-state-v2
 feature_id: reusable-project-knowledge
 run_id: run-001
-state_revision: 50
-phase: implement_review
-state: running
+state_revision: 51
+phase: completed
+state: completed
 artifacts:
   design:
     path: artifacts/design.md
@@ -57,25 +57,14 @@ cycle_counters:
   plan_decision: 0
   plan_final: 2
   implement: 1
-active_review:
-  stage: implement
-  review_cycle_id: implement-cycle-0001
-  mode: ai
-  target:
-    path: artifacts/implement.md
-    revision: 3
-    sha256: 2da4868fb92021ec37dc250177dd29d77579631b0460ea825c6b1c6f67d25c58
-  design: null
-  path: reviews/implement/cycle-0001/review.md
-  scope_acknowledged: false
-  human_source: null
+active_review: null
 active_invocation: null
 waiting: null
 blocker: null
 pending_operation: null
 pending_feedback: null
-last_transition_event_id: "E-000184"
-updated_at: "2026-12-04T15:03:17+00:00"
+last_transition_event_id: "E-000192"
+updated_at: "2026-12-04T15:11:14+00:00"
 interrupts:
   - id: knowledge-design-decisions
     kind: project_knowledge

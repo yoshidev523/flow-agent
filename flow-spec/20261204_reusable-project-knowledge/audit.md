@@ -213,3 +213,18 @@ created_at: "2026-12-04T14:32:04+00:00"
 
 - 事実：passed
 - 参照：reviews/implement/cycle-0001/review.md r1
+
+## 2026-12-04T15:10:43+00:00 — implement_review — deliver_pull_request (E-000189)
+
+- 事実：annotations_posted
+- 参照：b53eb47d0929db26a613cc4bb1a514930e992f63、2136144776a2ee199d08b68fff27c984a70674fcfed3c66e077b49d58e5f08d3、https://github.com/yoshidev523/flow-agent/pull/27、https://github.com/yoshidev523/flow-agent/pull/27#pullrequestreview-6191366026
+
+## 2026-12-04T15:11:10+00:00 — implement_review — deliver_pull_request (E-000190)
+
+- 事実：annotations_posted
+- 参照：b53eb47d0929db26a613cc4bb1a514930e992f63、2136144776a2ee199d08b68fff27c984a70674fcfed3c66e077b49d58e5f08d3、https://github.com/yoshidev523/flow-agent/pull/27、https://github.com/yoshidev523/flow-agent/pull/27#pullrequestreview-6191366026
+
+## 2026-12-04T15:11:15+00:00 — completed — フェーズ移行 (E-000192)
+
+- 事実：implement_review → completed
+- 参照：artifacts/implement.md r3
