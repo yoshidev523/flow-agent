@@ -31289,8 +31289,14 @@ function createCheckpoint(store, request) {
   let commit;
   try {
     const env = { GIT_INDEX_FILE: import_node_path4.default.join(temporary, "index") };
+    const journalGlob = `**/${JOURNAL}`;
     git2(repo, ["read-tree", parent], void 0, env);
-    git2(repo, ["add", "-f", "--", ...selected], void 0, env);
+    git2(
+      repo,
+      ["add", "-f", "--", ...selected, `:(glob,exclude)${journalGlob}`],
+      void 0,
+      env
+    );
     git2(
       repo,
       [
@@ -31299,6 +31305,7 @@ function createCheckpoint(store, request) {
         "--cached",
         "--ignore-unmatch",
         "--",
+        `:(glob)${journalGlob}`,
         feature + "/.flowctl.lock",
         feature + "/.flowctl.lock.recovery"
       ],
@@ -31471,7 +31478,7 @@ function restoreCheckpoint(store, request) {
 }
 
 // src/cli.ts
-var help = `flowctl 4.11.0 \u2014 Flow persistence and contract guards
+var help = `flowctl 4.11.1 \u2014 Flow persistence and contract guards
 Usage: node flowctl.js --root FEATURE COMMAND [OPTIONS]
 Commands: init, publish, transition, audit-append, code-snapshot, review-check --request FILE|-
           validate PATH [--references]
@@ -31482,7 +31489,7 @@ Options: --version, --help
 async function main(argv = process.argv.slice(2)) {
   try {
     if (argv.includes("--version")) {
-      console.log("flowctl 4.11.0");
+      console.log("flowctl 4.11.1");
       return 0;
     }
     if (argv.includes("--help") || argv.includes("-h")) {

@@ -1,4 +1,4 @@
-# Flow 4.11.0 契約
+# Flow 4.11.1 契約
 
 ## 正本
 
@@ -291,7 +291,8 @@ review結果はaggregateのpublish、Flowの停止・再開はtransitionから�
 checkpointの内部処理はjournalだけへ残し、viewへ展開しない。同じ事実を重複記録しない。
 
 `.flow/journal.md`は復旧・重複実行防止・因果参照の正本であり、従来のaudit-log-v1を使う。
-両fileをGit保存とcheckpointへ含め、共通CLI以外から編集しない。
+`audit.md`はGit保存とcheckpointへ含める。journalはローカルに保持し、どちらのGit保存にも含めない。
+両fileは共通CLI以外から編集しない。
 CLIはjournalをfsyncした後viewをatomic置換する。欠落・不一致のviewは次操作・検証・再開時に
 自動再生成する。表示の不一致だけで停止せず、復旧用journalの破損・未完了保存は従来どおり検査する。
 旧audit.mdは明示的なaudit-migrateで原本をjournalへ保持して移行し、旧eventを推測で削除しない。

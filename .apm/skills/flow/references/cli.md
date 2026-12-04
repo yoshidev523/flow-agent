@@ -60,7 +60,7 @@ node "{flowctl}" --root "{feature_dir}" audit-migrate
 簡潔なaudit-log-v2のaudit.mdを生成する。明示的な操作だけで移行し、stateや成果物は変更しない。
 途中中断は同じcommandを再送する。journalがある場合は原本を上書きせずviewだけを再生成する。
 旧eventの意味を推測して削除しないため、過去の通常操作は残る。新規記録から対象を絞る。
-両fileをGitへ保存する。hagu等の別projectの履歴へ一括適用しない。
+`audit.md`はGitへ保存し、journalはローカルに保持する。hagu等の別projectの履歴へ一括適用しない。
 
 ## publish
 
@@ -177,9 +177,10 @@ Windowsではdirectory fsyncを行えない。
 Gitが必要。Git repository内のfeature directoryと既存HEADを対象にする。
 checkpoint-createのrequestはrequest_id、checkpoint_id（kebab-case）、reason、paths（repo相対）、
 decision_event_ids。feature directoryは自動で保存し、pathsに今回の実装fileだけを指定する。
-機密を含むfileを対象にしない。feature directoryの成果物を保存するためignore指定でも含める。
+機密を含むfileを対象にしない。feature directoryの成果物はignore指定でも含めるが、
+journalと対象featureのlockは除外する。
 CLIは一時indexで専用commitを作り、flow/{feature_id}/{run_id}/{checkpoint_id}にlocal tagを付ける。
-現在HEAD・index・作業fileは変更しない。commit前の監査地点をsnapshotに含め、結果は後続監査へ記録する。
+現在HEAD・index・作業fileは変更しない。`audit.md`はsnapshotに含め、checkpointの監査地点と結果はjournalへ記録する。
 失敗を通常成功として進めない。同じrequest再送は完了確認だけを行い、未完了は明示復旧する。
 
 checkpoint-recoverは元のrequest_id、create_missing_tag（boolean）。falseならtag存在と整合だけを確認する。
@@ -189,8 +190,9 @@ checkpoint-restoreはrequest_id、checkpoint_id、branch。指定commitへ新し
 
 ## 応答終了前の保存commit
 
-Flowは各応答の終了前に、監査・state・成果物を保存した後、対象feature directoryのaudit.md・.flow/journal.md・成果物と
-起動時に補完した`.gitattributes`を現在のbranchへ通常commitする。回答待ち・停止・完了後も対象。
+Flowは各応答の終了前に、対象feature directoryのaudit.md・state・成果物と起動時に補完した
+`.gitattributes`・`.gitignore`、対象journalの追跡解除を現在のbranchへ通常commitする。
+journalの作業fileは含めない。回答待ち・停止・完了後も対象。
 対象はFlow自身のタスクに限定し、無関係な変更や一時fileを混入させない。保存失敗は応答で報告する。
 この手順はFlowの責務で、独立したleafやflow-artifact-syncの単独実行には適用しない。
 これはFlowが行うGit操作であり、CLI commandやcheckpointの副作用としては追加しない。
