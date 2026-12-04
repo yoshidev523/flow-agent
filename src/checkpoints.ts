@@ -4,6 +4,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { Store } from "./persistence/store.js";
+import { JOURNAL } from "./persistence/audit.js";
 import { fingerprint, equal, type Fields } from "./format.js";
 import { requireCondition as check } from "./errors.js";
 import {
@@ -150,9 +151,15 @@ export function createCheckpoint(store: Store, request: Fields): Fields {
   let commit: string;
   try {
     const env = { GIT_INDEX_FILE: path.join(temporary, "index") };
+    const journalGlob = `**/${JOURNAL}`;
     git(repo, ["read-tree", parent], undefined, env);
-    git(repo, ["add", "-f", "--", ...selected], undefined, env);
-    // Never include transient Flow locks in the snapshot.
+    git(
+      repo,
+      ["add", "-f", "--", ...selected, `:(glob,exclude)${journalGlob}`],
+      undefined,
+      env,
+    );
+    // Keep local recovery journals and transient Flow locks out of the snapshot.
     git(
       repo,
       [
@@ -161,6 +168,7 @@ export function createCheckpoint(store: Store, request: Fields): Fields {
         "--cached",
         "--ignore-unmatch",
         "--",
+        `:(glob)${journalGlob}`,
         feature + "/.flowctl.lock",
         feature + "/.flowctl.lock.recovery",
       ],

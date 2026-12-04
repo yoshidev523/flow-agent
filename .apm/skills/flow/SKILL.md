@@ -5,7 +5,7 @@ disable-model-invocation: true
 user-invocable: true
 ---
 
-# Flow 4.11.0
+# Flow 4.11.1
 
 ## 起動と責務
 
@@ -31,7 +31,10 @@ feedback-0001.mdの発行単位で保存する。pathはfeature directory基準�
 
 ## 起動時のGit設定
 
-新規・再開とも、init / resume-checkの前に対象project直下の`.gitattributes`を確認する。
+新規・再開とも、init / resume-checkの前に対象project直下の`.gitattributes`と`.gitignore`を確認する。
+
+### PRでの表示
+
 存在しなければ作成し、次の設定を保存する。
 
 ```gitattributes
@@ -45,8 +48,24 @@ flow-spec/** linguist-generated=true
 設定の確認・補完はFlowが行い、CLIのinit / resume-checkへ副作用を追加しない。
 
 成果物はGit管理し、GitHubのPRでは差分を既定で折りたたむ。必要なときは展開して確認できる。
-`.gitignore`へ`flow-spec/`を追加しない。設定の変更があれば、init / resume-check成功後に
-既存のactionイベントで監査へ記録する。
+
+### ローカル復旧用journal
+
+対象projectの`.gitignore`に次のルールがなければ、既存の内容・改行を保持して追記する。
+
+```gitignore
+**/.flow/journal.md
+```
+
+対象journalが追跡済みなら、indexと作業fileの差分を確認して、対象pathだけを
+`git rm --cached -- "<repo相対のfeature path>/.flow/journal.md"`で追跡解除する。
+作業fileは保持し、強制オプションや履歴の書き換えは行わない。
+`git check-ignore --no-index -- "<repo相対のfeature path>/.flow/journal.md"`で除外を確認する。
+`flow-spec/`全体はignoreしない。`audit.md`・state・成果物は引き続きGit管理する。
+
+journalはFlowの再開に必要で、cloneやcheckpointには含まれない。
+別の作業環境で再開する場合は、対応するjournalを別途移す。
+設定や追跡の変更は、init / resume-check成功後に既存のactionイベントで監査へ記録する。
 
 ## ワークフロー
 
@@ -201,7 +220,7 @@ replanning中は通常の実装・review・resumeを開始しない。中断時�
 
 review通過、利用者判断の採用、実装完了、再計画直前にcheckpoint-createを行う。
 採用判断のevent ID、成果物参照、保存する実装fileを明示し、一意なcheckpoint IDを使う。
-feature directory全体は自動で含まれる。pathsへ指定する実装fileは今回scopeだけにする。
+feature directoryはjournalとlockを除いて自動で含まれる。pathsへ指定する実装fileは今回scopeだけにする。
 非Git環境やGit権限・署名・保存障害で作成できなければ成功として進めず人間へ状況を返す。
 
 checkpointは専用commitとlocal tagへ保存され、現在のbranch・index・作業fileを変更しない。
@@ -216,15 +235,19 @@ checkpoint-createの専用commit / local tagとは別に実行する。
 
 1. その応答で生じた問題・重要な判断・フィードバック・検証結果の要点を共通CLIで保存し、必要なstate・成果物の保存を終える。
    writerなどが更新中なら完了を待ち、保存commitと同時に対象fileを更新させない。
-2. git statusと差分を確認し、対象feature directoryの`audit.md`、`.flow/journal.md`、`flow-state.yml`、
+2. git statusと差分を確認し、対象feature directoryの`audit.md`、`flow-state.yml`、
    artifacts（現行のセッションレポートを含む）、inputs、reviews、feedbackの未保存差分をまとめる。
-   Flowが起動時に作成・補完した`.gitattributes`も対象に含める。
+   Flowが起動時に作成・補完した`.gitattributes`と`.gitignore`、対象journalの追跡解除も含める。
+   journalの作業fileはstageしない。
    lockなどの一時file、機密、別タスク・利用者の無関係な変更、実装途中のcodeは含めない。
 3. 対象pathを明示してstageし、今回の保存対象だけをcommitする。
    既存の無関係なstaged変更は保持し、commitへ混入させない。混在fileの変更を安全に分離できなければ停止する。
+   journalの追跡解除を含む場合は、作業fileを拾い直す `git commit -- <paths>` や `git commit -a` を使わない。
+   indexに対象差分しかないことを確認してpath指定なしでcommitする。無関係なstaged変更を分離できなければ停止する。
    ignore対象は強制追加せず、Git未初期化・権限・署名・hookなどの障害と同様に保存失敗として扱う。
    対象差分がなければ空commitを作らない。件名は`[flow] {保存内容を表す短い命令形}`とする。
 4. commit後に対象差分が残っていないことを確認し、応答で保存commit SHAを報告する。
+   journalの追跡解除を含む場合は、作業fileが残り、`git ls-files -- <journal path>` が空であることも確認する。
    commitできなければ、未保存の対象と理由を報告し、保存済みとして扱わない。
    保存失敗だけを理由にphaseや成果物のstatusを変更しない。
 

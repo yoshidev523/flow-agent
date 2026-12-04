@@ -5,3 +5,6 @@ apm_modules/
 spec
 node_modules/
 .test-runtime/
+
+# Local Flow recovery journal
+**/.flow/journal.md

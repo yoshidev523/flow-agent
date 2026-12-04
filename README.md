@@ -1,4 +1,4 @@
-# flow-agent 4.11.0
+# flow-agent 4.11.1
 
 Codex / Claude Codeで仕様駆動開発を進めるためのエージェントパッケージです。
 Design、Review、Plan、Implementを順に実行し、判断と成果物を`flow-spec/`配下に保存します。
@@ -39,6 +39,9 @@ Flowの現在地は`flow-state.yml`、フェーズ移行・問題・フィード
 Flow起動時に対象projectの`.gitattributes`を確認し、なければ作成します。
 既存の内容を保持し、`flow-spec/** linguist-generated=true`が未設定なら追記します。
 成果物はGit管理しながら、GitHubのPRでは差分を既定で折りたたみます。
+同じく起動時に `**/.flow/journal.md` を `.gitignore` へ補完します。追跡済みの対象journalも、
+作業fileを残して追跡だけを解除します。`audit.md` は引き続きGit管理します。
+journalはチェックポイントにも含まれません。別の作業環境でFlowを再開する場合は、対応するjournalを別途移してください。
 
 実装レビューを通過してFlowが完了すると、`artifacts/session-report.html` に
 変更前後、主な判断と理由、検証結果を保存します。各変更を簡潔な文章で説明し、内容に合う図を必要に応じて組み合わせます。

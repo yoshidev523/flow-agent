@@ -1809,6 +1809,9 @@ fixture(
     fs.writeFileSync(path.join(repo, "app.js"), "updated\n");
     fs.writeFileSync(path.join(repo, "other.txt"), "unrelated staged change\n");
     run("add", "other.txt");
+    const journal = "spec/feature/.flow/journal.md";
+    run("add", "-f", "--", journal);
+    run("commit", "-qm", "Track legacy journal", "--", journal);
     const head = run("rev-parse", "HEAD"),
       index = run("diff", "--cached"),
       request = {
@@ -1833,11 +1836,15 @@ fixture(
       ),
       false,
     );
+    assert.equal(
+      run("ls-tree", "-r", "--name-only", checkpoint.commit, journal),
+      "",
+    );
+    assert.ok(run("show", checkpoint.commit + ":spec/feature/audit.md"));
     assert.ok(
-      run(
-        "show",
-        checkpoint.commit + ":spec/feature/.flow/journal.md",
-      ).includes(checkpoint.audit_event_id),
+      fs
+        .readFileSync(x.store.path(".flow/journal.md"), "utf8")
+        .includes(checkpoint.audit_event_id),
     );
     assert.deepEqual(f.createCheckpoint(x.store, request), checkpoint);
     assert.throws(
