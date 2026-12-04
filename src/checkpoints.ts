@@ -5,12 +5,14 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { Store } from "./persistence/store.js";
 import { JOURNAL } from "./persistence/audit.js";
-import { fingerprint, equal, type Fields } from "./format.js";
+import { digest, fingerprint, equal, load, type Fields } from "./format.js";
 import { requireCondition as check } from "./errors.js";
 import {
   CheckpointRequestSchema,
   CheckpointRecoverSchema,
   CheckpointRestoreSchema,
+  FlowStateSchema,
+  type FlowState,
 } from "./contracts/index.js";
 
 function git(cwd: string, args: string[], input?: string, env = {}) {
@@ -58,6 +60,101 @@ function verify(store: Store, repo: string, checkpoint: Fields) {
       "Checkpoint artifact digest mismatch",
     );
   }
+}
+
+export function verifyDelivery(
+  store: Store,
+  state: FlowState,
+  eventId: unknown,
+  repo: string,
+) {
+  const events = store.events()[1];
+  const delivery = events.find((event) => event.event_id === eventId);
+  check(
+    delivery?.event_type === "action.completed" &&
+      delivery.actor === "flow" &&
+      delivery.run_id === state.run_id &&
+      delivery.data.action === "deliver_pull_request",
+    "Implement completion requires recorded PR delivery",
+    true,
+  );
+  const [head, reportSha, prUrl, ...reviewUrls] =
+    delivery.data.evidence as string[];
+  const reviewPrefix = prUrl + "#pullrequestreview-";
+  const annotationsConfirmed =
+    delivery.data.result === "annotations_posted" &&
+    reviewUrls.length > 0 &&
+    reviewUrls.every(
+      (url) =>
+        url.startsWith(reviewPrefix) &&
+        /^\d+$/.test(url.slice(reviewPrefix.length)),
+    );
+  check(
+    /^[0-9a-f]{40,64}$/.test(head) &&
+      /^[0-9a-f]{64}$/.test(reportSha) &&
+      /^https:\/\/[^/\s?#]+\/[^/\s?#]+\/[^/\s?#]+\/pull\/[1-9]\d*$/.test(prUrl) &&
+      (annotationsConfirmed ||
+        (delivery.data.result === "no_annotations" && reviewUrls.length === 0)),
+    "Invalid PR delivery evidence",
+    true,
+  );
+  const checkpointEvent = events.find(
+    (event) =>
+      delivery.caused_by.includes(event.event_id) &&
+      event.event_type === "checkpoint.completed" &&
+      event.run_id === state.run_id,
+  );
+  check(checkpointEvent, "PR delivery requires a review checkpoint", true);
+  const checkpoint = checkpointEvent.data.checkpoint as Fields;
+  const review = state.reviews.implement;
+  verify(store, repo, checkpoint);
+  const feature = path.relative(repo, store.root).split(path.sep).join("/");
+  const checkpointTree = checkpoint.commit + ":" + feature + "/";
+  const savedState = FlowStateSchema.parse(
+    load(git(repo, ["show", checkpointTree + "flow-state.yml"])),
+  );
+  check(
+    review &&
+      savedState.run_id === state.run_id &&
+      savedState.phase === "implement_review" &&
+      savedState.state === "running" &&
+      equal(savedState.reviews.implement, review) &&
+      equal(savedState.artifacts, state.artifacts),
+    "PR delivery checkpoint differs from current Implement review or artifacts",
+    true,
+  );
+  const reviewBlob = git(repo, [
+    "hash-object", "--no-filters", "--", store.path(review.path),
+  ]);
+  check(
+    git(repo, ["rev-parse", "--verify", checkpointTree + review.path]) === reviewBlob,
+    "PR delivery checkpoint differs from current Implement review",
+    true,
+  );
+  check(
+    git(repo, ["rev-parse", "HEAD"]) === head,
+    "PR delivery head differs from local HEAD",
+    true,
+  );
+  const report = "artifacts/session-report.html";
+  const reportPath = store.path(report);
+  check(
+    fs.existsSync(reportPath) &&
+      fs.lstatSync(path.join(store.root, report)).isFile() &&
+      digest(fs.readFileSync(reportPath)) === reportSha,
+    "Missing or stale PR delivery report",
+    true,
+  );
+  const reportEntry = git(repo, [
+    "ls-tree", "--format=%(objectmode) %(objectname)", head, "--",
+    ":(literal)" + feature + "/" + report,
+  ]);
+  const reportBlob = git(repo, ["hash-object", "--no-filters", "--", reportPath]);
+  check(
+    reportEntry === "100644 " + reportBlob || reportEntry === "100755 " + reportBlob,
+    "PR head lacks the verified session report",
+    true,
+  );
 }
 
 export function createCheckpoint(store: Store, request: Fields): Fields {

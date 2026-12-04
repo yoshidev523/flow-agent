@@ -121,7 +121,7 @@ feedback.createdでは原文イベントとitem IDの対応を記録する。
 | revise | feedback_path |
 | retry | なし |
 | set_mode | stage、mode、reason、origin_event_id |
-| advance | なし |
+| advance | implement_reviewのみdelivery_event_id |
 | block | reason、resume_condition |
 | resume | reason、evidence |
 | request_replan | prompt_event_id、target_phase design/plan、scope、reason、checkpoint_event_id |
@@ -146,6 +146,23 @@ set_modeの利用者指定は人間回答event ID、上限による自動切替�
 
 各遷移はpreparedへ変更前後stateと操作引数を、transitionedへ適用したactionと証拠を記録する。
 自動修正・retryのcounterは起動前に消費する。再送でも増えない。
+
+### Implement reviewからの完了
+
+PRの作成と行コメントの確認後、Flowは `audit-append` で同じrunに
+`actor: flow` の `action.completed` を記録し、返されたevent IDを
+`advance` の `delivery_event_id` に指定する。
+`caused_by` にImplement review通過時の `checkpoint.completed` のevent IDを指定する。
+
+- `action` は `deliver_pull_request`。
+- `result` は `annotations_posted` または `no_annotations`。
+- `evidence` は確認したPR headのcommit SHA、保存済みHTMLのSHA-256、PR URL、投稿済みreview URLの順。
+  URLはHTTPS。投稿済みreview URLは同じPRの `#pullrequestreview-<番号>` 付きURLを1件以上指定する。
+  候補が0件の場合はreview URLを省く。再開時に確認した投稿済み注釈も投稿結果に含める。
+
+CLIは現行reviewと成果物がチェックポイントに一致すること、PR headとして記録したcommitが
+ローカルHEADと同一で、確認済みHTMLを含むことを検証する。PRの状態と投稿結果はFlowがGitHubで確認する。
+完了後に同じrequestを再送しても、GitHub操作や監査記録は再実行しない。
 
 ## resume-check
 
@@ -228,7 +245,7 @@ node "{flowctl}" --root "{feature_dir}" code-snapshot --request /tmp/code-snapsh
 初回変更前はbase/headとも開始時HEADで取得する。実装commit後はrepositoryとbaseを維持し、
 headに実装commitを指定して再実行する。tree_sha256を含め、返却されたsnapshot全体を保存する。
 未commitコード、古いhead、祖先でないbaseは拒否する。Gitや作業treeを書き換えず、監査も追加しない。
-Implementのcompletedは作業完了であり、Flow完了にはstart_review implementとpassed後のadvanceが必要。
+Implementのcompletedは作業完了であり、Flow完了にはstart_review implement、passedとPR完了証拠を伴うadvanceが必要。
 
 ## 割り込みの処理
 

@@ -37,5 +37,6 @@ Flow state、他スキル、HTMLレポートの存在を前提にしない。
    GitHubの [Create a review](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) を使い、
    `commit_id` に検証済みhead SHA、`comments` に `path`・`line`・`side`・`body` を指定する。
    `gh api` を使う場合は対象ホストを指定し、投稿本文はJSONファイルを `--input` に渡す。
-4. review URLと投稿件数、除外した項目を返す。投稿結果が不明なら既存レビューと行コメントを
+4. review URLと投稿件数、再開時に反映を確認した既存の注釈のreview URL、除外した項目を返す。
+   注釈候補が0件ならその旨を返す。投稿結果が不明なら既存レビューと行コメントを
    読み直し、反映を確認できるまで再投稿しない。既存コメントの編集・削除やコード変更は行わない。

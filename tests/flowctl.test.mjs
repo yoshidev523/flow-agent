@@ -276,17 +276,53 @@ class Fixture {
       meta,
     )[0];
   }
-  event(eventType, data, key = randomUUID(), actor = "flow") {
+  event(eventType, data, key = randomUUID(), actor = "flow", causedBy = []) {
     return this.store.auditAppend({
       event_key: key,
       event_type: eventType,
       actor,
       run_id: "run-001",
       invocation_id: null,
-      caused_by: [],
+      caused_by: causedBy,
       data,
       occurred_at: f.now(),
     });
+  }
+  deliveryCheckpoint() {
+    const feature = path.join(this.repository, "flow-spec", "feature");
+    fs.mkdirSync(path.dirname(feature), { recursive: true });
+    fs.renameSync(this.root, feature);
+    this.root = feature;
+    this.store = new f.Store(feature);
+    const id = randomUUID();
+    f.createCheckpoint(this.store, {
+      request_id: id,
+      checkpoint_id: "implement-reviewed",
+      reason: "レビュー通過時点を保存",
+      paths: [],
+      decision_event_ids: [],
+    });
+    return this.store.events()[1].find((e) => e.event_key === id + ":checkpoint-completed");
+  }
+  recordDelivery(checkpoint, result = "no_annotations", reviewUrls = []) {
+    const report = this.store.path("artifacts/session-report.html");
+    const pr = "https://github.example.test/team/repo/pull/1";
+    const delivery = this.event("action.completed", {
+      action: "deliver_pull_request",
+      result,
+      evidence: [this.git("rev-parse", "HEAD"), f.digest(fs.readFileSync(report)), pr, ...reviewUrls],
+    }, randomUUID(), "flow", [checkpoint.event_id]);
+    return { delivery_event_id: delivery.event_id };
+  }
+  saveReport() {
+    fs.writeFileSync(this.store.path("artifacts/session-report.html"), "<!doctype html><p>Session report</p>\n");
+    this.git("add", "--", "flow-spec/feature/artifacts/session-report.html");
+    this.git("commit", "-qm", "save report");
+  }
+  deliver() {
+    const checkpoint = this.deliveryCheckpoint();
+    this.saveReport();
+    return this.recordDelivery(checkpoint);
   }
   interact(kind, target, ids) {
     const prompt = this.event("interaction.presented", {
@@ -394,7 +430,7 @@ fixture("full AI workflow completes and remains terminal", (x) => {
   x.tr("finish_invocation", { invocation_id: id, outputs: [impl] });
   assert.throws(() => x.tr("advance"), /requires passed Implement review/);
   x.review("implement");
-  assert.equal(x.tr("advance").state, "completed");
+  assert.equal(x.tr("advance", x.deliver()).state, "completed");
   x.store.resumeCheck();
   assert.throws(() => x.tr("advance"), f.FlowError);
 });
@@ -1284,7 +1320,7 @@ for (const action of [
             outputs: [ref],
           });
           x.review("implement");
-          args = {};
+          args = x.deliver();
           expectedType = "flow.completed";
         } else {
           args = {
@@ -1620,7 +1656,7 @@ fixture(
     );
     x.tr("finish_invocation", { invocation_id: invocation, outputs: [old] });
     x.review("implement");
-    x.tr("advance");
+    x.tr("advance", x.deliver());
     const state = fs.readFileSync(x.store.path("flow-state.yml"), "utf8");
     assert.throws(() => x.pub(old.path, x.implement(plan)), /terminal/);
     const meta = x.implement(plan, "blocked", "sync-001");
@@ -1904,7 +1940,7 @@ fixture(
       outputs: [implement],
     });
     x.review("implement");
-    x.tr("advance");
+    x.tr("advance", x.deliver());
     const before = fs.readFileSync(x.store.path("flow-state.yml"), "utf8");
     x.event(
       "interaction.received",
@@ -1956,7 +1992,7 @@ fixture(
       outputs: [implement],
     });
     x.review("implement");
-    x.tr("advance");
+    x.tr("advance", x.deliver());
     checkpointRepository(x, t);
     const counters = structuredClone(x.store.state().counters),
       cycles = structuredClone(x.store.state().cycle_counters);
@@ -2748,6 +2784,43 @@ function completedImplementation(x) {
   return { plan, ref };
 }
 
+fixture("Implement review stays open until a saved report and verified PR annotations", (x) => {
+  completedImplementation(x);
+  x.review("implement");
+  assert.throws(() => x.tr("advance"), /Invalid fields for action advance/);
+  assert.throws(
+    () => x.tr("advance", { delivery_event_id: "unknown" }),
+    /requires recorded PR delivery/,
+  );
+  const checkpoint = x.deliveryCheckpoint();
+  const report = x.store.path("artifacts/session-report.html");
+  fs.writeFileSync(report, "<!doctype html><p>Uncommitted report</p>\n");
+  assert.throws(
+    () => x.tr("advance", x.recordDelivery(checkpoint)),
+    /PR head lacks the verified session report/,
+  );
+  x.saveReport();
+  assert.throws(
+    () => x.tr("advance", x.recordDelivery(checkpoint, "annotations_pending")),
+    /Invalid PR delivery evidence/,
+  );
+  assert.throws(
+    () => x.tr("advance", x.recordDelivery(checkpoint, "annotations_posted", [
+      "https://github.example.test/team/repo/pull/2#pullrequestreview-4",
+    ])),
+    /Invalid PR delivery evidence/,
+  );
+  const delivery = x.recordDelivery(checkpoint, "annotations_posted", [
+    "https://github.example.test/team/repo/pull/1#pullrequestreview-4",
+  ]);
+  fs.appendFileSync(report, "stale");
+  assert.throws(() => x.tr("advance", delivery), /stale PR delivery report/);
+  assert.equal(x.store.state().phase, "implement_review");
+  assert.equal(x.store.events()[1].some((e) => e.event_type === "flow.completed"), false);
+  x.git("restore", "--", "flow-spec/feature/artifacts/session-report.html");
+  assert.equal(x.tr("advance", delivery).state, "completed");
+});
+
 fixture(
   "Implement review fixes code then requires a new cycle before completion",
   (x) => {
@@ -2813,7 +2886,7 @@ fixture(
       origin_event_id: null,
     });
     x.review("implement");
-    assert.equal(x.tr("advance").state, "completed");
+    assert.equal(x.tr("advance", x.deliver()).state, "completed");
   },
 );
 
@@ -2857,7 +2930,7 @@ fixture(
     const result = x.review("implement");
     assert.equal(result.sources.length, 1);
     assert.equal(x.store.state().cycle_counters.implement, 3);
-    assert.equal(x.tr("advance").state, "completed");
+    assert.equal(x.tr("advance", x.deliver()).state, "completed");
   },
 );
 
@@ -3302,7 +3375,7 @@ fixture(
     );
     completedImplementation(x);
     x.review("implement");
-    x.tr("advance");
+    x.tr("advance", x.deliver());
     enqueueInterruption(x);
     x.tr("begin_interrupt", { interrupt_id: "I-001" });
     finishInterruption(x);

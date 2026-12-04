@@ -248,7 +248,7 @@ next_actionは保存せず、検証済みphase/stateから導く。
 | start_review plan_final | Plan ready、Design参照一致 | plan_review |
 | advance plan_review | 同一Plan/Designのpassed、追加scope処理済み | implement/execute |
 | start_review implement | Plan一致、Implement completed、code snapshot一致 | implement_review |
-| advance implement_review | 同一Implement/コードのpassed、追加scope処理済み | completed |
+| advance implement_review | 同一Implement/コードのpassed、追加scope処理済み、レポートを含むPRと行コメント確認の監査証拠 | completed |
 | revise | changes_required、AIなら自動修正未使用 | writer/revise、事前にcounter消費 |
 | retry | incomplete/execution、当該modeのretry未使用 | 新cycleの開始を許可 |
 | set_mode自動 | AI自動修正後もchanges_required、またはretry後も実行障害 | humanへ切替 |
@@ -430,7 +430,9 @@ snapshotはレビュー開始、source保存、集約、phase移行で再照合�
 Implement reviewの対象statusはcompleted、review_stageとphaseはimplement、designはnull。
 sourceとaggregateのcodeは対象Implementと一致する。Plan参照と現在のDesign入力も再検証する。
 reviews/counters/cycle_countersへimplement key、review_modeへimplement modeを持つ。
-状態はimplementからstart_review(stage implement)でimplement_reviewへ進み、passed後のadvanceだけでcompletedとなる。
+状態はimplementからstart_review(stage implement)でimplement_reviewへ進む。passed後に
+レポートをPRへ含め、必要な行コメントを投稿する。FlowがGitHub上の結果を既存のaction.completedへ
+記録し、advanceがその証拠と現行レビューを照合してcompletedとする。詳細は[CLIの完了手順](cli.md#implement-reviewからの完了)を参照する。
 Implementから直接advanceは拒否する。自動修正・実行retry・human retryの各上限は他stageと同じ1回。
 changes_requiredはphase implement/revise feedbackをFlowが保存し、reviseでexecuteへ戻す。
 executorはPlanとfeedbackだけを受け取り、修正・必須検証・新commit後に新cycleで再評価する。

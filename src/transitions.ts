@@ -1,4 +1,5 @@
 import { checkCodeSnapshot } from "./code-review.js";
+import { verifyDelivery } from "./checkpoints.js";
 import fs from "node:fs";
 import type { Store } from "./persistence/store.js";
 import { eventId } from "./persistence/store.js";
@@ -689,7 +690,6 @@ export function transition(store: Store, request: Fields): FlowState {
     ] = mode;
     state.active_review = null;
   } else if (action === "advance") {
-    fields();
     running();
     if (
       ["design_review", "plan_review", "implement_review"].includes(state.phase)
@@ -716,6 +716,8 @@ export function transition(store: Store, request: Fields): FlowState {
           "Implement is not completed against active Plan",
         );
         store.checkDocumentInputs(im);
+        fields("delivery_event_id");
+        verifyDelivery(store, state, args.delivery_event_id, im.code.repository);
         Object.assign(state, {
           phase: "completed",
           state: "completed",
@@ -724,6 +726,7 @@ export function transition(store: Store, request: Fields): FlowState {
           pending_feedback: null,
         });
       } else {
+        fields();
         const phase = state.phase === "design_review" ? "plan" : "implement";
         Object.assign(state, {
           phase,

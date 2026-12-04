@@ -17,10 +17,10 @@ Flowは明示的に呼び出した場合だけ起動します。
 
 ```text
 # Codex
-$flow 認証機能を追加して
+$flow 認証機能を追加し、push・PR作成・必要な行コメントの投稿まで行って
 
 # Claude Code
-/flow 認証機能を追加して
+/flow 認証機能を追加し、push・PR作成・必要な行コメントの投稿まで行って
 ```
 
 実行内容は`flow-spec/YYYYMMDD_feature-name/`へ保存します。
@@ -43,12 +43,13 @@ Flow起動時に対象projectの`.gitattributes`を確認し、なければ作�
 作業fileを残して追跡だけを解除します。`audit.md` は引き続きGit管理します。
 journalはチェックポイントにも含まれません。別の作業環境でFlowを再開する場合は、対応するjournalを別途移してください。
 
-実装レビューを通過してFlowが完了すると、`artifacts/session-report.html` に
+実装レビューを通過すると、`artifacts/session-report.html` に
 変更前後、主な判断と理由、検証結果を保存します。各変更を簡潔な文章で説明し、内容に合う図を必要に応じて組み合わせます。
 図の前後比較や表現には同梱のHTMLサンプルを参照します。取得したHTMLはブラウザで開けます。
-FlowのPRを作るときはメインエージェントが
-[flow-pr-annotations](.apm/skills/flow-pr-annotations/SKILL.md)で差分上の説明を用意します。
-投稿を依頼した場合はPRに行コメントとして追加します。このスキルはPR URLを指定して単独でも使えます。
+Flowは保存したレポートを含むPRを作成し、[flow-pr-annotations](.apm/skills/flow-pr-annotations/SKILL.md)で
+差分に必要な行コメントを投稿してから `completed` へ進みます。注釈候補がない場合は、PR作成の確認後に完了します。
+push・PR作成・投稿の許可が不足している場合は、完了処理を進める前に確認します。
+注釈スキルはPR URLを指定して単独でも使えます。
 
 再計画の変更を既存成果物へ反映するときは
 [flow-artifact-sync](.apm/skills/flow-artifact-sync/SKILL.md)が既存成果物の本文・入力参照を更新し、
