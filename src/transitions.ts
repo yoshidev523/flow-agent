@@ -18,6 +18,7 @@ import { FlowError, requireCondition as check } from "./errors.js";
 import { replanTransition } from "./replanning.js";
 import {
   INTERRUPT_ACTIONS,
+  awaitingKnowledgeDecision,
   interruptTransition,
   pendingInterrupt,
 } from "./interrupts.js";
@@ -49,13 +50,27 @@ export function transition(store: Store, request: Fields): FlowState {
   );
   check(
     !current.replan ||
-      request.action === "enqueue_interrupt" ||
-      ["begin_replan", "finish_replan", "cancel_replan"].includes(
-        request.action,
-      ),
+      [
+        "enqueue_interrupt",
+        "decide_interrupt_proposal",
+        "begin_replan",
+        "finish_replan",
+        "cancel_replan",
+      ].includes(request.action),
     "Resolve replan before other transitions",
     true,
   );
+  if (
+    awaitingKnowledgeDecision(current) &&
+    !INTERRUPT_ACTIONS.includes(request.action)
+  ) {
+    check(
+      current.active_invocation &&
+        ["finish_invocation", "fail_invocation"].includes(request.action),
+      "Wait for human decisions on project knowledge proposals",
+      true,
+    );
+  }
   if (
     pendingInterrupt(current) &&
     !INTERRUPT_ACTIONS.includes(request.action)

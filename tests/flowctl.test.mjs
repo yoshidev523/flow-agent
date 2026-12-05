@@ -3269,7 +3269,7 @@ fixture(
   },
 );
 fixture(
-  "knowledge proposals survive normal resumption and adopted updates are queued once",
+  "knowledge proposals pause normal work until every human decision and adopted update",
   (x) => {
     enqueueInterruption(x, "K-001", "project_knowledge");
     x.tr("begin_interrupt", { interrupt_id: "K-001" });
@@ -3294,15 +3294,30 @@ fixture(
             disposition: "pending",
             response_event_id: null,
           },
+          {
+            id: "P-002",
+            location: "AGENTS.md",
+            change: "規約の参照を追加する",
+            reason: "次回も参照できるようにする",
+            disposition: "pending",
+            response_event_id: null,
+          },
         ],
       }),
     );
-    x.tr("start_invocation", {
-      invocation_id: "ordinary",
-      component: "flow-design",
-      operation: "create",
-      inputs: [],
-    });
+    const start = () =>
+      x.tr("start_invocation", {
+        invocation_id: "ordinary",
+        component: "flow-design",
+        operation: "create",
+        inputs: [],
+      });
+    assert.throws(start, /Wait for human decisions/);
+    assert.throws(
+      () => x.pub("artifacts/design.md", x.artifact("design")),
+      /Wait for human decisions/,
+    );
+    assert.match(x.store.resumeCheck().attention, /K-001: P-001, P-002/);
     const response = x.event(
       "interaction.received",
       {
@@ -3323,21 +3338,38 @@ fixture(
     x.tr("decide_interrupt_proposal", args);
     assert.throws(() => x.tr("decide_interrupt_proposal", args), /not pending/);
     assert.equal(x.store.state().interrupts[1].operation, "update");
+    assert.match(x.store.resumeCheck().attention, /K-001: P-002$/);
+    assert.throws(start, /Wait for human decisions/);
     assert.throws(
       () => x.tr("begin_interrupt", { interrupt_id: "K-002" }),
-      /Finish active/,
+      /Wait for human decisions/,
     );
-    x.tr("fail_invocation", {
-      invocation_id: "ordinary",
-      reason: "安全に停止",
+    const exclusion = x.event(
+      "interaction.received",
+      {
+        interaction_id: "interrupt:K-001:P-002",
+        prompt_event_id: null,
+        text: "この提案は見送る",
+      },
+      randomUUID(),
+      "human",
+    );
+    x.tr("decide_interrupt_proposal", {
+      interrupt_id: "K-001",
+      proposal_id: "P-002",
+      disposition: "exclude",
+      response_event_id: exclusion.event_id,
+      followup_id: null,
     });
+    assert.throws(start, /Handle pending interruption/);
     x.tr("begin_interrupt", { interrupt_id: "K-002" });
     finishInterruption(
       x,
       "K-002",
       interruptionResult({ knowledge, knowledge_update: "updated" }),
     );
-    assert.equal(x.store.state().state, "blocked");
+    start();
+    assert.equal(x.store.state().active_invocation.invocation_id, "ordinary");
   },
 );
 fixture(

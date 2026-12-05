@@ -9,7 +9,7 @@
 `apm.lock.yaml`で管理します。
 
 機能ごとの実行成果物は`flow-spec/YYYYMMDD_feature/`へ保存します。
-Flow 5.2.0では`flow-state.yml`、事実履歴の`audit.md`、復旧用の`.flow/journal.md`、固定pathの
+Flow 5.3.0では`flow-state.yml`、事実履歴の`audit.md`、復旧用の`.flow/journal.md`、固定pathの
 `artifacts/design.md`、`artifacts/plan.md`、`artifacts/implement.md`を使います。
 固定Markdown成果物はrevisionと変更履歴を更新し、revision別fileは作りません。
 レビュー済みの実装と判断の説明は派生成果物として固定pathの`artifacts/session-report.html`に保存します。
@@ -187,7 +187,7 @@ Flowは確認結果をMarkdownとチャットで知らせ、非同期feedbackの
 人間承認付き再計画へ接続します。更新不要の場合も反映要否・同期要否と理由をチャットへ表示します。
 工程・全体完了前も、候補欄や人間feedbackの有無を問わず、確定判断と現行成果物・実装差分を照合します。
 次回使える情報は共有可能な根拠を添えて提案し、文書運用がなければ保存先と次回の参照方法も示します。
-任意提案の採否待ちでも進行でき、文書更新は利用者が明示採用した範囲で実施します。
+プロジェクト知識の更新提案を提示したら、利用者のレビューと全提案の採否を待ちます。文書更新は明示採用された範囲で実施します。
 詳細HOWは同梱references/project-knowledge.mdです。
 
 ## 永続契約と成果物所有
@@ -206,7 +206,7 @@ phase境界の契約は次の4種類に限定します。
 Flow内部状態は`flow-state-v2`として`flow-state.yml`へ保存します。
 非同期feedbackとプロジェクト知識の確認・採用済み更新は、共通割り込みとして管理します。
 phaseと実行状態を保持し、安全な区切りで直列処理します。結果・提示・復帰判断をCLIで保存し、
-必要な確認前に通常処理へ戻りません。任意提案の採否待ちは進行を妨げず、採用済み更新を別の割り込みへ接続します。
+必要な確認前に通常処理へ戻りません。知識更新の提案に未回答があれば応答を終え、全提案の採否を記録した後に処理を再開します。採用済み更新は別の割り込みへ接続します。
 割り込みの正本は既存state/journal内の内部契約とし、中継request/result成果物は増やしません。
 旧stateのinterrupts省略は読取時に書き換えず許容します。詳細HOWは同梱references/interrupts.mdです。
 新しい中継用request/result契約を追加する前に、既存artifactのpathとstatusで
@@ -276,7 +276,7 @@ agent定義はfront matter後を「あなたは〜です。」で始め、「主
 履歴には確立済みのcommit規約がないため、命令形で対象を明確にした短い件名を使います。
 PRには目的、変更file、検証結果または未実施理由を記載し、関連Issueがあればlinkします。
 
-## Flow 5.2.0 の機械処理
+## Flow 5.3.0 の機械処理
 
 HOWは`.apm/skills/flow/references/`、schemaの正本は`src/contracts/`のZod定義です。
 実行処理はTypeScriptで実装し、依存を含む`scripts/flowctl.js`をFlow skillへ同梱します。

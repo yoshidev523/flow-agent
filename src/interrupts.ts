@@ -27,6 +27,16 @@ export const pendingInterrupt = (state: FlowState) =>
   activeInterrupt(state) ??
   state.interrupts?.find((i) => i.status === "queued");
 
+export const awaitingKnowledgeDecision = (state: FlowState) =>
+  state.interrupts?.find(
+    (i) =>
+      i.kind === "project_knowledge" &&
+      i.status === "completed" &&
+      i.result?.proposals.some(
+        (proposal) => proposal.disposition === "pending",
+      ),
+  );
+
 export function interruptTransition(
   store: Store,
   state: FlowState,
@@ -185,6 +195,11 @@ export function interruptTransition(
   const item = record();
   if (action === "begin_interrupt") {
     fields("interrupt_id");
+    check(
+      !awaitingKnowledgeDecision(state),
+      "Wait for human decisions on project knowledge proposals",
+      true,
+    );
     check(
       !activeInterrupt(state) && !state.active_invocation && !state.replan,
       "Finish active operation or replan before interruption",

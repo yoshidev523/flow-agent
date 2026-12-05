@@ -29424,6 +29424,11 @@ var activeInterrupt = (state) => state.interrupts?.find(
   (i) => i.status === "running" || i.status === "result_ready"
 );
 var pendingInterrupt = (state) => activeInterrupt(state) ?? state.interrupts?.find((i) => i.status === "queued");
+var awaitingKnowledgeDecision = (state) => state.interrupts?.find(
+  (i) => i.kind === "project_knowledge" && i.status === "completed" && i.result?.proposals.some(
+    (proposal) => proposal.disposition === "pending"
+  )
+);
 function interruptTransition(store, state, action, args, evidence) {
   const fields = (...keys) => requireCondition(
     equal(Object.keys(args).sort(), keys.sort()),
@@ -29548,6 +29553,11 @@ function interruptTransition(store, state, action, args, evidence) {
   const item = record2();
   if (action === "begin_interrupt") {
     fields("interrupt_id");
+    requireCondition(
+      !awaitingKnowledgeDecision(state),
+      "Wait for human decisions on project knowledge proposals",
+      true
+    );
     requireCondition(
       !activeInterrupt(state) && !state.active_invocation && !state.replan,
       "Finish active operation or replan before interruption",
@@ -29850,12 +29860,23 @@ function transition(store, request) {
     true
   );
   requireCondition(
-    !current.replan || request.action === "enqueue_interrupt" || ["begin_replan", "finish_replan", "cancel_replan"].includes(
-      request.action
-    ),
+    !current.replan || [
+      "enqueue_interrupt",
+      "decide_interrupt_proposal",
+      "begin_replan",
+      "finish_replan",
+      "cancel_replan"
+    ].includes(request.action),
     "Resolve replan before other transitions",
     true
   );
+  if (awaitingKnowledgeDecision(current) && !INTERRUPT_ACTIONS.includes(request.action)) {
+    requireCondition(
+      current.active_invocation && ["finish_invocation", "fail_invocation"].includes(request.action),
+      "Wait for human decisions on project knowledge proposals",
+      true
+    );
+  }
   if (pendingInterrupt(current) && !INTERRUPT_ACTIONS.includes(request.action)) {
     requireCondition(
       !current.interrupts?.some(
@@ -31155,6 +31176,11 @@ ${dump(event)}\`\`\`
         "Cannot publish phase output during active interruption",
         true
       );
+      requireCondition(
+        !awaitingKnowledgeDecision(current) || current.active_invocation,
+        "Wait for human decisions on project knowledge proposals",
+        true
+      );
     }
     if (syncing && import_node_fs5.default.existsSync(this.path("flow-state.yml"))) {
       requireCondition(
@@ -31636,6 +31662,17 @@ ${dump(event)}\`\`\`
         recovered_events: recovered,
         attention: "Inspect checkpoint commit/tag and use checkpoint-recover; Git operations were not repeated"
       };
+    const approval = awaitingKnowledgeDecision(state);
+    if (approval && !activeInterrupt(state) && !state.active_invocation) {
+      const ids = approval.result.proposals.filter(
+        (proposal) => proposal.disposition === "pending"
+      ).map((proposal) => proposal.id);
+      return {
+        state,
+        recovered_events: recovered,
+        attention: `Wait for human decisions on project knowledge proposals ${approval.id}: ${ids.join(", ")}`
+      };
+    }
     const interruption = pendingInterrupt(state);
     if (interruption && !state.replan && !state.active_invocation)
       return {
@@ -31692,7 +31729,7 @@ ${dump(event)}\`\`\`
 };
 
 // src/cli.ts
-var help = `flowctl 5.2.0 \u2014 Flow persistence and contract guards
+var help = `flowctl 5.3.0 \u2014 Flow persistence and contract guards
 Usage: node flowctl.js --root FEATURE COMMAND [OPTIONS]
 Commands: init, publish, transition, audit-append, code-snapshot, review-check --request FILE|-
           validate PATH [--references]
@@ -31703,7 +31740,7 @@ Options: --version, --help
 async function main(argv = process.argv.slice(2)) {
   try {
     if (argv.includes("--version")) {
-      console.log("flowctl 5.2.0");
+      console.log("flowctl 5.3.0");
       return 0;
     }
     if (argv.includes("--help") || argv.includes("-h")) {

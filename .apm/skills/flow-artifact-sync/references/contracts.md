@@ -1,4 +1,4 @@
-# Flow 5.2.0 契約
+# Flow 5.3.0 契約
 
 ## 正本
 
@@ -455,7 +455,10 @@ begin_interruptはpending feedbackがある間は拒否する。継続が不適�
 再計画中の受付は同期完了・取り消しまで待機する。
 
 結果・提示・復帰判断はtransitionの引数と前後stateへ保存し、CLIがaudit.mdへ要点を表示する。
-既存actionイベントの自由文だけを結果契約として使わない。提案の採否待ちは通常進行を妨げない。
+既存actionイベントの自由文だけを結果契約として使わない。提示・完了済みのproject_knowledge割り込みに
+`disposition: pending`の提案があれば、全提案の採否が記録されるまで通常transition、phase成果物のpublish、
+新規割り込みの開始を拒否する。従来の実行から残った進行中invocationの保存・終了は許可する。
+待機は既存の提案から導出し、phase/stateの待機fieldは変更しない。
 採用は人間回答を要求し、update割り込みを自動受付する。通常の質問回答は既存answerを使う。
 知識agentは結果をFlowへ返し、state/journal/auditを編集しない。単独利用ではFlow stateを要求しない。
 
