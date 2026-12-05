@@ -27307,6 +27307,7 @@ var PhaseReviewSchema = external_exports.strictObject({
   status: external_exports.enum(["passed", "changes_required", "blocked", "incomplete"]),
   sources: external_exports.array(ReferenceSchema),
   judgments: external_exports.array(JudgmentSchema),
+  adoption_candidate_ids: external_exports.array(text).optional(),
   created_at: timestamp,
   source_paths: external_exports.array(text).refine(
     (items) => new Set(items.map((item) => JSON.stringify(item))).size === items.length,
@@ -28650,6 +28651,17 @@ function validateMeta(meta3, body) {
     );
     if (kind === "phase-review") {
       uniqueIds(meta3.judgments, "judgment");
+      if (meta3.adoption_candidate_ids !== void 0) {
+        const ids = meta3.adoption_candidate_ids;
+        requireCondition(
+          ["design", "final"].includes(meta3.review_stage) && meta3.status === "passed" && ids.length === new Set(ids).size && ids.every(
+            (id) => meta3.findings.some(
+              (f) => f.classification === "scope_candidate" && f.id === id
+            )
+          ),
+          "Adoption candidates must be unique scope candidate IDs from a passed Design or Plan final review"
+        );
+      }
       requireCondition(
         equal(
           meta3.judgments,
@@ -29837,6 +29849,9 @@ function interruptTransition(store, state, action, args, evidence) {
 }
 
 // src/transitions.ts
+var scopeDecisionIds = (result, stage) => stage === "implement" ? result.findings.filter(
+  (finding) => finding.classification === "scope_candidate"
+).map((finding) => finding.id) : result.adoption_candidate_ids ?? [];
 function transition(store, request) {
   store.consistent(request.request_id);
   requireCondition(
@@ -30154,7 +30169,8 @@ function transition(store, request) {
   } else if (action === "wait") {
     fields("kind", "prompt_event_id");
     running();
-    const prompt = store.events()[1].find((e) => e.event_id === args.prompt_event_id);
+    const events = store.events()[1];
+    const prompt = events.find((e) => e.event_id === args.prompt_event_id);
     requireCondition(
       prompt && prompt.event_type === "interaction.presented",
       "Missing presented interaction"
@@ -30216,14 +30232,24 @@ function transition(store, request) {
             "Unknown Plan question"
           );
         }
-      } else
+      } else {
+        const review = state.active_review;
+        const candidateIds = scopeDecisionIds(result, review.stage);
         requireCondition(
-          result.status === "passed" && equal(
-            [...ids].sort(),
-            result.findings.filter((f) => f.classification === "scope_candidate").map((f) => f.id).sort()
-          ),
+          result.status === "passed" && equal([...ids].sort(), [...candidateIds].sort()),
           "Invalid scope candidate prompt"
         );
+        if (review.stage !== "implement") {
+          const ref = state.reviews[review.stage];
+          requireCondition(
+            ref && events.slice(0, events.indexOf(prompt)).some(
+              (event) => event.run_id === state.run_id && event.event_type === "flow.transitioned" && event.data.action === "finish_invocation" && Array.isArray(event.data.evidence) && event.data.evidence.some((output2) => equal(output2, ref))
+            ),
+            "Scope candidate prompt must follow registration of the active review"
+          );
+          evidence.push(ref);
+        }
+      }
     } else if (kind === "implement_blocker")
       requireCondition(
         state.phase === "implement" && equal(target, state.artifacts.implement) && tm.status === "blocked",
@@ -30361,6 +30387,15 @@ function transition(store, request) {
       counter.automatic_revision = 1;
     }
     const [fm, fr] = feedback(args.feedback_path, "revise");
+    if (ar.stage === "design" || ar.stage === "plan_final")
+      requireCondition(
+        fm.items.every(
+          (item) => result.findings.some(
+            (finding) => finding.id === item.target && finding.classification === "gate" && finding.resolution === "revise"
+          )
+        ),
+        "Review revision feedback must target a revise gate"
+      );
     writer(fm.phase, "revise", fr);
   } else if (action === "retry") {
     fields();
@@ -30415,9 +30450,7 @@ function transition(store, request) {
       const ar = state.active_review;
       requireCondition(ar, "No active review");
       requireCondition(
-        !result.findings.some(
-          (f) => f.classification === "scope_candidate"
-        ) || ar.scope_acknowledged,
+        scopeDecisionIds(result, ar.stage).length === 0 || ar.scope_acknowledged,
         "Scope candidates require disposition",
         true
       );
@@ -30448,6 +30481,9 @@ function transition(store, request) {
         });
       } else {
         fields();
+        const review = state.reviews[ar.stage];
+        requireCondition(review, "Review has not been registered");
+        evidence.push(review);
         const phase = state.phase === "design_review" ? "plan" : "implement";
         Object.assign(state, {
           phase,
@@ -31729,7 +31765,7 @@ ${dump(event)}\`\`\`
 };
 
 // src/cli.ts
-var help = `flowctl 5.3.0 \u2014 Flow persistence and contract guards
+var help = `flowctl 5.4.0 \u2014 Flow persistence and contract guards
 Usage: node flowctl.js --root FEATURE COMMAND [OPTIONS]
 Commands: init, publish, transition, audit-append, code-snapshot, review-check --request FILE|-
           validate PATH [--references]
@@ -31740,7 +31776,7 @@ Options: --version, --help
 async function main(argv = process.argv.slice(2)) {
   try {
     if (argv.includes("--version")) {
-      console.log("flowctl 5.3.0");
+      console.log("flowctl 5.4.0");
       return 0;
     }
     if (argv.includes("--help") || argv.includes("-h")) {

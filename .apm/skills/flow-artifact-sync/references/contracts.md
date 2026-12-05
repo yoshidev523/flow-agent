@@ -1,4 +1,4 @@
-# Flow 5.3.0 契約
+# Flow 5.4.0 契約
 
 ## 正本
 
@@ -44,7 +44,7 @@ SHA-256は保存完了後の全バイトから計算する。成果物自身のd
 | phase-artifact | schema_version:flow/phase-artifact-v2; artifact:design/plan; revision:integer>=1; status:needs_input/ready; producer:text; invocation_id:text; operation:create/revise/respond; updated_at:timestamp; inputs:reference[]; questions:question[]; feedback_results:feedback-result[]; tasks:task[]; verification_plan:verification-plan[]; handoff_checks:handoff-check[]; project_knowledge:project-knowledge（省略可） |
 | implement-artifact | schema_version:flow/implement-artifact-v2; artifact:implement; revision:integer>=1; status:in_progress/blocked/completed; producer:flow-implement/flow-artifact-sync; invocation_id:text; operation:execute; updated_at:timestamp; plan:reference; code:code-snapshot（省略可）; feedback:reference（省略可）; feedback_results:feedback-result[]（省略可）; tasks:task-progress[]; verifications:verification[]; blocker:text\|null; commit:小文字16進40〜64桁\|null; project_knowledge:project-knowledge（省略可） |
 | review-source | phase:design/plan/implement; review_stage:design/decision/final/implement; review_cycle_id:cycle ID; target:reference; design:reference\|null; code:code-snapshot（Implement以外は省略、Implementは正常評価時必須）; findings:finding[]; failure:failure\|null; schema_version:flow/review-source-v2; revision:1; source_id:text; source_kind:ai/human; status:passed/changes_required/blocked/unable; created_at:timestamp; project_knowledge:project-knowledge（省略可） |
-| phase-review | phase:design/plan/implement; review_stage:design/decision/final/implement; review_cycle_id:cycle ID; target:reference; design:reference\|null; code:code-snapshot（Implement以外は省略、Implementは正常評価時必須）; findings:finding[]; failure:failure\|null; schema_version:flow/phase-review-v2; revision:1; mode:ai/human; status:passed/changes_required/blocked/incomplete; sources:reference[]; judgments:judgment[]; created_at:timestamp; source_paths:text[]（重複不可）; project_knowledge:project-knowledge（省略可） |
+| phase-review | phase:design/plan/implement; review_stage:design/decision/final/implement; review_cycle_id:cycle ID; target:reference; design:reference\|null; code:code-snapshot（Implement以外は省略、Implementは正常評価時必須）; findings:finding[]; failure:failure\|null; schema_version:flow/phase-review-v2; revision:1; mode:ai/human; status:passed/changes_required/blocked/incomplete; sources:reference[]; judgments:judgment[]; adoption_candidate_ids:text[]（Design・Plan finalのpassedのみ、任意）; created_at:timestamp; source_paths:text[]（重複不可）; project_knowledge:project-knowledge（省略可） |
 | feedback-item | id:text; kind:change/answer; target:text; instruction:text; evidence:text; completion:text |
 | phase-feedback | schema_version:flow/phase-feedback-v2; revision:1; phase:design/plan/implement; target:reference; operation:revise/respond; created_at:timestamp; items:feedback-item[1..] |
 | counter | automatic_revision:0/1; execution_retry:0/1; human_retry:0/1 |
@@ -167,6 +167,10 @@ findingはgate/scope_candidate。
 gateはid/classification/resolution revise|human_decision/decision_refs/target/problem/evidence/instruction/completion/judgment。
 human_decisionにはjudgment必須、それ以外はnull。
 scope_candidateはid/classification/decision_refs/proposal/evidence/impact/recommendation。
+Design・Plan finalのpassedでは、hubが今回の採否を確認する候補を集約reviewの
+`adoption_candidate_ids` に記録する。IDは集約findings内のscope_candidateを参照し、重複を許さない。
+候補の根拠はsourceから参照し、今採用する理由と見送った場合の影響を集約本文で説明する。
+選定は利用者の採用判断を表さない。空配列または省略の場合は今回の採用を確認しない。
 gateとscope_candidateのdecision_refsには、レビュー対象成果物のfront matterにあるquestions[].idだけを指定する。
 該当する質問がなければ `[]` とする。Implementは質問を持たないため常に `[]` とする。
 本文の判断IDを指摘で参照するときは根拠欄（evidence）に記載する。
@@ -232,6 +236,7 @@ artifactsとreviewsは現在の参照を持つ。review_modeはdesign/planでai|
 countersはdesign/plan_decision/plan_final/implementごとのautomatic_revision/execution_retry/human_retryを0/1で持つ。
 cycle_countersはstageごとの発行数。counterをcycle/revision更新でリセットしない。
 active_reviewはstage/review_cycle_id/mode/target/design/path/scope_acknowledged/human_source。
+scope_acknowledgedはadvanceで回答対象の候補が処理済みかを確認するために使う。
 Flow内のhuman hubは、人間回答を記録してhuman sourceを登録した後だけ起動する。
 active_invocationはinvocation_id/component/operation/inputs。
 waitingはkind/target/question_ids/prompt_event_id。
@@ -243,12 +248,12 @@ next_actionは保存せず、検証済みphase/stateから導く。
 | 操作 | 条件 | 結果 |
 | --- | --- | --- |
 | start_review design | Design ready | design_review、新cycle |
-| advance design_review | 同一対象のpassed、追加scope処理済み | plan/create |
+| advance design_review | 同一対象のpassed、hubが選定した候補の処理済み | plan/create |
 | start_review plan_decision | Plan needs_input、Design参照一致 | plan_decision_review |
 | wait review_decision | decision passedまたはreview blocked | 提示済み質問への回答待ち |
 | answer | 対応する人間回答、正規化feedback | writer/respond |
 | start_review plan_final | Plan ready、Design参照一致 | plan_review |
-| advance plan_review | 同一Plan/Designのpassed、追加scope処理済み | implement/execute |
+| advance plan_review | 同一Plan/Designのpassed、hubが選定した候補の処理済み | implement/execute |
 | start_review implement | Plan一致、Implement completed、code snapshot一致 | implement_review |
 | advance implement_review | 同一Implement/コードのpassed、追加scope処理済み、レポートを含むPRと行コメント確認の監査証拠 | completed |
 | revise | changes_required、AIなら自動修正未使用 | writer/revise、事前にcounter消費 |
@@ -256,6 +261,11 @@ next_actionは保存せず、検証済みphase/stateから導く。
 | set_mode自動 | AI自動修正後もchanges_required、またはretry後も実行障害 | humanへ切替 |
 | block | 契約不一致・実行継続不能など | 停止理由と再開条件を保存 |
 | resume | blocked、解消根拠を確認 | running、phaseを飛ばさない |
+
+Design・Plan finalで成果物に入った未承認の追加は、縮小・除外を指示するrevise gateにする。
+revise feedbackは集約reviewにあるrevise gate IDをtargetに指定する。
+任意候補の既定は見送り。現在のpassed登録後にhubが選定した全候補を
+`wait scope_candidate` で待機し、同じ提示への人間回答を求める。
 
 start_invocationで起動を予約し、完了後finish_invocationでownerの出力を登録する。
 Flow内のwriterは承認したpending_operation/feedbackだけを使う。

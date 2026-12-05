@@ -23,6 +23,15 @@ import {
   pendingInterrupt,
 } from "./interrupts.js";
 
+const scopeDecisionIds = (result: Fields, stage: Stage): string[] =>
+  stage === "implement"
+    ? result.findings
+        .filter(
+          (finding: Fields) => finding.classification === "scope_candidate",
+        )
+        .map((finding: Fields) => finding.id)
+    : (result.adoption_candidate_ids ?? []);
+
 export function transition(store: Store, request: Fields): FlowState {
   store.consistent(request.request_id);
   check(
@@ -412,9 +421,8 @@ export function transition(store: Store, request: Fields): FlowState {
   } else if (action === "wait") {
     fields("kind", "prompt_event_id");
     running();
-    const prompt = store
-      .events()[1]
-      .find((e) => e.event_id === args.prompt_event_id);
+    const events = store.events()[1];
+    const prompt = events.find((e) => e.event_id === args.prompt_event_id);
     check(
       prompt && prompt.event_type === "interaction.presented",
       "Missing presented interaction",
@@ -485,18 +493,33 @@ export function transition(store: Store, request: Fields): FlowState {
             "Unknown Plan question",
           );
         }
-      } else
+      } else {
+        const review = state.active_review;
+        const candidateIds = scopeDecisionIds(result, review.stage);
         check(
           result.status === "passed" &&
-            equal(
-              [...ids].sort(),
-              result.findings
-                .filter((f: Fields) => f.classification === "scope_candidate")
-                .map((f: Fields) => f.id)
-                .sort(),
-            ),
+            equal([...ids].sort(), [...candidateIds].sort()),
           "Invalid scope candidate prompt",
         );
+        if (review.stage !== "implement") {
+          const ref = state.reviews[review.stage];
+          check(
+            ref &&
+              events
+                .slice(0, events.indexOf(prompt))
+                .some(
+                  (event) =>
+                    event.run_id === state.run_id &&
+                    event.event_type === "flow.transitioned" &&
+                    event.data.action === "finish_invocation" &&
+                    Array.isArray(event.data.evidence) &&
+                    event.data.evidence.some((output) => equal(output, ref)),
+                ),
+            "Scope candidate prompt must follow registration of the active review",
+          );
+          evidence.push(ref);
+        }
+      }
     } else if (kind === "implement_blocker")
       check(
         state.phase === "implement" &&
@@ -659,6 +682,18 @@ export function transition(store: Store, request: Fields): FlowState {
       counter.automatic_revision = 1;
     }
     const [fm, fr] = feedback(args.feedback_path, "revise");
+    if (ar.stage === "design" || ar.stage === "plan_final")
+      check(
+        fm.items.every((item: Fields) =>
+          result.findings.some(
+            (finding: Fields) =>
+              finding.id === item.target &&
+              finding.classification === "gate" &&
+              finding.resolution === "revise",
+          ),
+        ),
+        "Review revision feedback must target a revise gate",
+      );
     writer(fm.phase, "revise", fr);
   } else if (action === "retry") {
     fields();
@@ -733,9 +768,8 @@ export function transition(store: Store, request: Fields): FlowState {
       const ar = state.active_review;
       check(ar, "No active review");
       check(
-        !result.findings.some(
-          (f: Fields) => f.classification === "scope_candidate",
-        ) || ar.scope_acknowledged,
+        scopeDecisionIds(result, ar.stage).length === 0 ||
+          ar.scope_acknowledged,
         "Scope candidates require disposition",
         true,
       );
@@ -766,6 +800,9 @@ export function transition(store: Store, request: Fields): FlowState {
         });
       } else {
         fields();
+        const review = state.reviews[ar.stage];
+        check(review, "Review has not been registered");
+        evidence.push(review);
         const phase = state.phase === "design_review" ? "plan" : "implement";
         Object.assign(state, {
           phase,

@@ -173,7 +173,7 @@ class Fixture {
       created_at: f.now(),
     };
   }
-  review(stage, findings = [], failure = null, missing = false) {
+  review(stage, findings = [], failure = null, missing = false, adoptionIds) {
     this.tr("start_review", { stage });
     const ar = this.store.state().active_review,
       paths = [];
@@ -209,6 +209,9 @@ class Fixture {
         revision: 1,
         created_at: f.now(),
         mode: ar.mode,
+        ...(adoptionIds === undefined
+          ? {}
+          : { adoption_candidate_ids: adoptionIds }),
       },
       invocation = randomUUID();
     this.tr("start_invocation", {
@@ -530,34 +533,220 @@ fixture("stale digest blocks advance and resume", (x) => {
   assert.throws(() => x.tr("advance"), f.FlowError);
   assert.throws(() => x.store.resumeCheck(), f.FlowError);
 });
+const optionalScope = {
+  id: "S-001",
+  classification: "scope_candidate",
+  decision_refs: [],
+  proposal: "別画面のCSV処理も移行する",
+  evidence: "今回のCSV出力は移行なしで成立する",
+  impact: "別画面の変更と検証が増える",
+  recommendation: "別タスク",
+};
+for (const [stage, phase, nextPhase] of [
+  ["design", "design", "plan"],
+  ["plan_final", "plan", "implement"],
+]) {
+  const ready = (x) => {
+    const design = x.writer("design");
+    if (phase === "design") return design;
+    x.review("design");
+    x.tr("advance");
+    return x.writer("plan");
+  };
+
+  fixture(
+    `${stage} advances without approval when candidates are deferred`,
+    (x) => {
+      ready(x);
+      const review = x.review(stage, [optionalScope]);
+      assert.equal(review.status, "passed");
+      const reviewRef = x.store.state().reviews[stage];
+      const state = x.tr("advance");
+      assert.equal(state.phase, nextPhase);
+      assert.equal(state.waiting, null);
+      assert.equal(state.pending_feedback, null);
+      assert.equal(state.counters[stage].automatic_revision, 0);
+      const events = x.store.events()[1];
+      assert.equal(
+        events.some((event) => event.event_type === "interaction.presented"),
+        false,
+      );
+      assert.ok(
+        events.at(-1).data.evidence.some((ref) => ref.path === reviewRef.path),
+      );
+    },
+  );
+
+  fixture(
+    `${stage} returns unapproved additions and applies only revise gates`,
+    (x) => {
+      ready(x);
+      const review = x.review(stage, [
+        {
+          ...x.gate(),
+          target: phase === "design" ? "要件" : "タスク分解",
+          problem: "未承認の別画面移行が範囲に入っている",
+          evidence: optionalScope.evidence,
+          instruction: "別画面の移行を今回の範囲から外す",
+          completion: "変更と検証が今回のCSV出力に限定される",
+        },
+        optionalScope,
+      ]);
+      assert.equal(review.status, "changes_required");
+      assert.throws(() => x.tr("advance"), /Review did not pass/);
+      const gateId = review.findings.find(
+        (f) => f.classification === "gate",
+      ).id;
+      const candidateId = review.findings.find(
+        (f) => f.classification === "scope_candidate",
+      ).id;
+      const mixed = x.feedback(phase, "revise", [gateId, candidateId]);
+      assert.throws(
+        () => x.tr("revise", { feedback_path: mixed.path }),
+        /Review revision feedback must target a revise gate/,
+      );
+      assert.equal(x.store.state().counters[stage].automatic_revision, 0);
+
+      const feedback = x.feedback(phase, "revise", [gateId]);
+      assert.equal(
+        x.tr("revise", { feedback_path: feedback.path }).phase,
+        phase,
+      );
+      const inputs =
+        phase === "plan"
+          ? [x.store.state().artifacts.design, feedback]
+          : [feedback];
+      const meta = x.artifact(phase, "ready", inputs, "revise");
+      meta.feedback_results = [
+        { id: "F-001", result: "applied", location: "スコープ" },
+      ];
+      x.writer(phase, "ready", "revise", inputs, meta);
+      assert.equal(x.review(stage).status, "passed");
+      assert.equal(x.tr("advance").phase, nextPhase);
+    },
+  );
+
+  for (const disposition of ["exclude", "adopt"]) {
+    fixture(
+      `${stage} waits only for proposed candidates and can ${disposition}`,
+      (x) => {
+        const target = ready(x);
+        const selected = f.EXPECTED[stage]
+          .slice(0, 2)
+          .map((source) => source + ":S-002");
+        const { findings, adoption_candidate_ids: proposed } = x.review(
+          stage,
+          [
+            optionalScope,
+            {
+              ...optionalScope,
+              id: "S-002",
+              recommendation: "今回の移行に合わせると二重運用を減らせる",
+            },
+          ],
+          null,
+          false,
+          selected,
+        );
+        const deferred = findings.find(
+          (finding) => !proposed.includes(finding.id),
+        ).id;
+        assert.throws(
+          () => x.tr("advance"),
+          /Scope candidates require disposition/,
+        );
+        assert.throws(
+          () => x.interact("scope_candidate", target, proposed.slice(1)),
+          /Invalid scope candidate prompt/,
+        );
+        assert.throws(
+          () => x.interact("scope_candidate", target, [...proposed, deferred]),
+          /Invalid scope candidate prompt/,
+        );
+        const response = x.interact("scope_candidate", target, proposed);
+        assert.deepEqual(x.store.state().waiting.question_ids, proposed);
+        assert.throws(
+          () => x.tr("advance"),
+          /Action requires idle running state/,
+        );
+        const answer = {
+          response_event_id: response.event_id,
+          feedback_path: null,
+          source_path: null,
+          scope_disposition: disposition,
+        };
+        if (disposition === "exclude") {
+          const state = x.tr("answer", answer);
+          assert.equal(state.waiting, null);
+          assert.equal(state.pending_feedback, null);
+          assert.equal(x.tr("advance").phase, nextPhase);
+        } else {
+          const invalid = x.feedback(phase, "revise", [deferred]);
+          assert.throws(
+            () => x.tr("answer", { ...answer, feedback_path: invalid.path }),
+            /Only adopted candidates may create feedback/,
+          );
+          const approved = x.feedback(phase, "revise", [proposed[0]]);
+          const state = x.tr("answer", {
+            ...answer,
+            feedback_path: approved.path,
+          });
+          assert.equal(state.phase, phase);
+          assert.equal(state.pending_operation, "revise");
+          assert.deepEqual(state.pending_feedback, approved);
+          assert.throws(() => x.tr("advance"), /No advance transition/);
+        }
+        assert.equal(x.store.state().counters[stage].automatic_revision, 0);
+      },
+    );
+  }
+}
+
 fixture(
-  "scope candidates do not affect pass or automatic revision counter",
+  "scope proposal must name a candidate from the registered review",
+  (x) => {
+    const target = x.writer("design");
+    const present = (candidateIds) =>
+      x.event("interaction.presented", {
+        interaction_id: randomUUID(),
+        kind: "scope_candidate",
+        target,
+        question_ids: candidateIds,
+        text: "この案を今回の範囲に追加しますか",
+      });
+    const selected = ["requirements:S-001"];
+    const early = present(selected);
+    x.review("design", [optionalScope], null, false, selected);
+    assert.throws(
+      () =>
+        x.tr("wait", {
+          kind: "scope_candidate",
+          prompt_event_id: early.event_id,
+        }),
+      /Scope candidate prompt must follow registration of the active review/,
+    );
+    const other = present(["requirements:S-999"]);
+    assert.throws(
+      () =>
+        x.tr("wait", {
+          kind: "scope_candidate",
+          prompt_event_id: other.event_id,
+        }),
+      /Invalid scope candidate prompt/,
+    );
+  },
+);
+fixture(
+  "hub cannot select a finding outside the aggregate's scope candidates",
   (x) => {
     x.writer("design");
-    const finding = {
-      id: "S-001",
-      classification: "scope_candidate",
-      decision_refs: [],
-      proposal: "追加機能",
-      evidence: "任意改善",
-      impact: "作業が増える",
-      recommendation: "別タスク",
-    };
-    assert.equal(x.review("design", [finding]).status, "passed");
-    assert.throws(() => x.tr("advance"), f.FlowError);
-    const response = x.interact(
-      "scope_candidate",
-      x.store.state().artifacts.design,
-      ["requirements:S-001", "quality-risk:S-001", "project-rules:S-001"],
+    assert.throws(
+      () =>
+        x.review("design", [optionalScope], null, false, [
+          "requirements:S-999",
+        ]),
+      /Adoption candidates must be unique scope candidate IDs/,
     );
-    x.tr("answer", {
-      response_event_id: response.event_id,
-      feedback_path: null,
-      source_path: null,
-      scope_disposition: "exclude",
-    });
-    x.tr("advance");
-    assert.equal(x.store.state().counters.design.automatic_revision, 0);
   },
 );
 fixture("automatic revision limit then human review", (x) => {
@@ -3066,18 +3255,24 @@ for (const stage of ["design", "plan_final"]) {
           : {}),
       });
     }
-    const review = x.review(stage, [
-      {
-        id: "S-001",
-        classification: "scope_candidate",
-        kind: "task_split",
-        decision_refs: [],
-        proposal: "互換対応を先行する",
-        evidence: "互換性を別に検証できる",
-        impact: "後続機能は別PRになる",
-        recommendation: "分割を採用する",
-      },
-    ]);
+    const review = x.review(
+      stage,
+      [
+        {
+          id: "S-001",
+          classification: "scope_candidate",
+          kind: "task_split",
+          decision_refs: [],
+          proposal: "互換対応を先行する",
+          evidence: "互換性を別に検証できる",
+          impact: "後続機能は別PRになる",
+          recommendation: "分割を採用する",
+        },
+      ],
+      null,
+      false,
+      f.EXPECTED[stage].map((source) => source + ":S-001"),
+    );
     assert.equal(review.status, "passed");
     const ids = review.findings.map((finding) => finding.id);
     const approval = x.interact(

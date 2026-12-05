@@ -139,10 +139,15 @@ feedback.createdでは原文イベントとitem IDの対応を記録する。
 start_reviewの返却active_reviewにcycle ID、出力path、対象、modeがある。
 waitのkindはwriter_question/human_review/review_decision/scope_candidate/implement_blocker。
 先に提示全文を監査へ保存し、そのevent IDをwaitへ渡す。
+Design・Plan finalのscope_candidateは、passed登録後に、現cycleのhubが集約reviewの
+`adoption_candidate_ids` に選定した全IDを提示して指定する。該当する候補がある場合は
+採否を処理してからadvanceする。該当がなければwaitせずadvanceする。
+Implement reviewでは現cycleの全候補IDを指定する。
 answerは先に人間回答の原文を監査へ保存する。
 質問への回答は対応promptを参照する。利用者からの自発的feedbackはprompt_event_id:nullで記録できる。不要な追加fieldはnullを指定する。
 writer/review判断への回答はrespond feedback、human_reviewはhuman source、
 scope候補はexcludeならfeedbackなし、adoptならrevise feedbackを指定する。
+Design・Plan finalのrevise遷移に渡すfeedbackのtargetは、現cycleのrevise gate IDに限る。
 set_modeの利用者指定は人間回答event ID、上限による自動切替はorigin_event_id:null。
 
 各遷移はpreparedへ変更前後stateと操作引数を、transitionedへ適用したactionと証拠を記録する。

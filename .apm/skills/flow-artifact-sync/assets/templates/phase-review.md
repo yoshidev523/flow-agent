@@ -20,6 +20,7 @@ source_paths:
 - reviews/design/cycle-0001/sources/quality-risk.md
 - reviews/design/cycle-0001/sources/project-rules.md
 judgments: []
+adoption_candidate_ids: []
 ---
 # 成果物
 
