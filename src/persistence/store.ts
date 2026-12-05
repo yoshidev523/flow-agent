@@ -34,7 +34,11 @@ import {
 } from "../contracts/index.js";
 import { transition } from "../transitions.js";
 import { JOURNAL, auditView } from "./audit.js";
-import { activeInterrupt, pendingInterrupt } from "../interrupts.js";
+import {
+  activeInterrupt,
+  awaitingKnowledgeDecision,
+  pendingInterrupt,
+} from "../interrupts.js";
 export const eventId = (n: number) => "E-" + String(n).padStart(6, "0");
 export class Store extends Files {
   document(name: string): [Fields, string, ArtifactRef] {
@@ -762,6 +766,11 @@ export class Store extends Files {
         "Cannot publish phase output during active interruption",
         true,
       );
+      check(
+        !awaitingKnowledgeDecision(current) || current.active_invocation,
+        "Wait for human decisions on project knowledge proposals",
+        true,
+      );
     }
     if (syncing && fs.existsSync(this.path("flow-state.yml"))) {
       check(
@@ -1310,6 +1319,19 @@ export class Store extends Files {
         attention:
           "Inspect checkpoint commit/tag and use checkpoint-recover; Git operations were not repeated",
       };
+    const approval = awaitingKnowledgeDecision(state);
+    if (approval && !activeInterrupt(state) && !state.active_invocation) {
+      const ids = approval
+        .result!.proposals.filter(
+          (proposal) => proposal.disposition === "pending",
+        )
+        .map((proposal) => proposal.id);
+      return {
+        state,
+        recovered_events: recovered,
+        attention: `Wait for human decisions on project knowledge proposals ${approval.id}: ${ids.join(", ")}`,
+      };
+    }
     const interruption = pendingInterrupt(state);
     if (interruption && !state.replan && !state.active_invocation)
       return {

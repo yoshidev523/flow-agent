@@ -262,6 +262,8 @@ record_interrupt_resultの再送は同じrequestを使い、内容を再評価�
 結果を再登録すると提示記録を無効化する。finishのreplanは既存checkpoint・承認質問を検証し、
 承認待ちへ渡す。approveは別のbegin_replanで人間回答を検証する。
 resume-checkのattentionに割り込みがあれば通常作業の前に回収する。外部更新を自動再実行しない。
+提示・完了済みの知識更新提案が未回答なら、attentionに割り込みIDと未回答の提案IDを返す。
+全提案の採否をdecide_interrupt_proposalで登録してから、採用済み更新を含む割り込みの処理を再開する。
 決定的に記録・保存するのはCLI、意味判断と実際のチャット提示はFlowが担当する。
 
 既存の明示承認を再利用するadoptでは、response_event_idへ元の人間回答eventを指定し、

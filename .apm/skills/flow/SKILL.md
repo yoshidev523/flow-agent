@@ -5,7 +5,7 @@ disable-model-invocation: true
 user-invocable: true
 ---
 
-# Flow 5.2.0
+# Flow 5.3.0
 
 ## 起動と責務
 
@@ -98,7 +98,8 @@ phase移行後は検証済みstateから次の操作を取り出し、同じタ�
    初回writerの前に、資料の有無にかかわらずflow.startedに紐付けて知識確認を行う。
    対象リポジトリのルートにAGENTS.mdがなければ、[作成を一度だけ提案する](references/project-knowledge.md#初回のagentsmd作成提案)。
    未完了invocationは実態確認前に再実行しない。
-   interruptsの未処理分があれば[共通割り込み](references/interrupts.md)を処理し、結果確認後に通常手順へ戻る。
+   interruptsの未処理分と知識更新提案の採否待ちを[共通割り込み](references/interrupts.md)に従って処理する。
+   更新提案に未回答があれば通常手順へ戻らず、保存して利用者の回答を待つ。
    未消費pending feedbackがある場合は、既に受け付けたwriter操作だけを先に完了してから割り込みを開始する。
    追加指示により継続が不適切なら実行を強制せず、安全な区切りでblockまたは人間承認付き再計画へ進む。
 2. pending_operationがnullで現在成果物がある場合はwriterを再起動せず、statusに応じた質問・reviewへ進む。
@@ -185,8 +186,10 @@ present_interruptで提示全文を記録する。更新不要・確認不能も
 
 finish_interrupt前に現在の状態・成果物・文書と結果を照合し、継続、現在工程の修正、再計画、停止を判断する。
 結果の根拠文書は全復帰経路で再照合し、古い結果は再評価・再登録・再提示する。
-履歴reviewは現在の対象で再集約しない。戻り先・修正範囲の明示承認は再利用し、感想を承認へ変換しない。採否待ちだけで通常進行を止めない。
-任意提案は提示・割り込み完了後もpendingとして保持し、利用者の回答をdecide_interrupt_proposalで登録する。
+履歴reviewは現在の対象で再集約しない。戻り先・修正範囲の明示承認は再利用し、感想を承認へ変換しない。
+知識更新提案の未回答があれば、割り込み完了後も通常作業を止め、全提案の採否を求めて応答を終える。
+利用者の回答をdecide_interrupt_proposalで提案ごとに登録し、一部回答の場合は残りの採否を待つ。
+全件の採否が確定したら割り込みの処理を再開する。実装レビュー後も回答待ちの間はレポート・PR処理へ進まない。
 adoptで追加されたupdate割り込みを専用agentへ委譲し、採用内容・範囲だけを更新する。
 今回の実装修正への同意を恒久化へ読み替えない。既に明示された採用は元の人間回答eventと提案の範囲を照合し、
 そのeventをoriginに保持してapproved_scope付きadoptで再利用する。原文の再記録や再確認は行わない。
