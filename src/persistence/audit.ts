@@ -36,6 +36,7 @@ export function auditView(meta: Fields, events: AuditEvent[]): string {
           [
             "enqueue_interrupt",
             "begin_interrupt",
+            "record_task_split_progress",
             "record_interrupt_result",
             "present_interrupt",
             "finish_interrupt",
@@ -49,6 +50,7 @@ export function auditView(meta: Fields, events: AuditEvent[]): string {
             {
               enqueue_interrupt: "割り込み受付",
               begin_interrupt: "割り込み開始",
+              record_task_split_progress: "後続タスクの保存確認",
               record_interrupt_result: "割り込み結果",
               present_interrupt: "割り込み結果の提示",
               finish_interrupt: "割り込み終了",
@@ -56,15 +58,17 @@ export function auditView(meta: Fields, events: AuditEvent[]): string {
             } as Record<string, string>
           )[d.action];
           fact =
-            d.action === "record_interrupt_result"
-              ? record.result.summary
-              : d.action === "present_interrupt"
-                ? args.text
-                : d.action === "finish_interrupt"
-                  ? `${args.interrupt_id}: ${record.outcome}。${args.reason}`
-                  : d.action === "decide_interrupt_proposal"
-                    ? `${args.interrupt_id}/${args.proposal_id}: ${args.disposition}`
-                    : `${args.interrupt_id}: ${record.kind}。${record.reason}`;
+            d.action === "record_task_split_progress"
+              ? `${args.interrupt_id}/${args.receipt.task_id}を保存先で確認した。`
+              : d.action === "record_interrupt_result"
+                ? record.result.summary
+                : d.action === "present_interrupt"
+                  ? args.text
+                  : d.action === "finish_interrupt"
+                    ? `${args.interrupt_id}: ${record.outcome}。${args.reason}`
+                    : d.action === "decide_interrupt_proposal"
+                      ? `${args.interrupt_id}/${args.proposal_id}: ${args.disposition}`
+                      : `${args.interrupt_id}: ${record.kind}。${record.reason}`;
           reason =
             d.action === "record_interrupt_result" ? record.result.reason : "";
           references = d.evidence.map(ref);
@@ -72,6 +76,10 @@ export function auditView(meta: Fields, events: AuditEvent[]): string {
             references.push(...record.origin_event_ids);
           if (d.action === "record_interrupt_result")
             references.push(...record.result.evidence);
+          if (d.action === "enqueue_interrupt" && record.task_split)
+            references.push(record.task_split.destination);
+          if (d.action === "record_task_split_progress")
+            references.push(args.receipt.reference);
           if (d.action === "decide_interrupt_proposal")
             references.push(args.response_event_id);
           break;

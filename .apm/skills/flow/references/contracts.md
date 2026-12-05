@@ -1,4 +1,4 @@
-# Flow 5.1.0 契約
+# Flow 5.2.0 契約
 
 ## 正本
 
@@ -35,11 +35,12 @@ SHA-256は保存完了後の全バイトから計算する。成果物自身のd
 | failure | kind:execution/contract; reason:text |
 | judgment | id:text; question:text; background:text; options:option[2..3]; recommendation:text; reason:text; answer_format:text |
 | finding/gate | id:text; classification:gate; resolution:revise/human_decision; decision_refs:text[]; target:text; problem:text; evidence:text; instruction:text; completion:text; judgment:judgment\|null |
-| finding/scope_candidate | id:text; classification:scope_candidate; decision_refs:text[]; proposal:text; evidence:text; impact:text; recommendation:text |
+| finding/scope_candidate | id:text; classification:scope_candidate; decision_refs:text[]; proposal:text; evidence:text; impact:text; recommendation:text; kind:task_split（Design・Plan finalのみ、任意） |
 | interrupt-proposal | id:text; location:text; change:text; reason:text; disposition:pending/adopt/exclude; response_event_id:text\|null |
 | interrupt-result | summary:text; effect:continue/revise/replan/block; reason:text; feedback:reference\|null; target_phase:design/plan\|null; knowledge_update:needed/not_needed/updated/unknown/not_applicable; document_sync:needed/not_needed/updated/unknown/not_applicable; knowledge:project-knowledge\|null; proposals:interrupt-proposal[]; unresolved:text[]; evidence:text[] |
 | interrupt-basis | phase:text; state:text; artifacts:artifact参照map; reviews:review参照map |
-| interrupt | id:text; kind:async_feedback/project_knowledge; operation:feedback/assess/update; origin_event_ids:text[1..]; reason:text; parent_id:text\|null; proposal_id:text\|null; status:queued/running/result_ready/completed; basis:interrupt-basis\|null; result:interrupt-result\|null; presentation:text\|null; outcome:continue/revise/replan/block\|null |
+| interrupt | id:text; kind:async_feedback/project_knowledge/task_split; operation:feedback/assess/update/writeback; origin_event_ids:text[1..]; reason:text; parent_id:text\|null; proposal_id:text\|null; status:queued/running/result_ready/completed; basis:interrupt-basis\|null; result:interrupt-result\|null; presentation:text\|null; outcome:continue/revise/replan/block\|null; task_split:task-split-writeback（kind task_splitだけに必須） |
+| task-split-writeback | review_cycle_id:text; candidate_ids:text[1..]; destination:text; tasks:{id:text,content:text}[1..]; saved:{task_id:text,reference:text}[] |
 | phase-artifact | schema_version:flow/phase-artifact-v2; artifact:design/plan; revision:integer>=1; status:needs_input/ready; producer:text; invocation_id:text; operation:create/revise/respond; updated_at:timestamp; inputs:reference[]; questions:question[]; feedback_results:feedback-result[]; tasks:task[]; verification_plan:verification-plan[]; handoff_checks:handoff-check[]; project_knowledge:project-knowledge（省略可） |
 | implement-artifact | schema_version:flow/implement-artifact-v2; artifact:implement; revision:integer>=1; status:in_progress/blocked/completed; producer:flow-implement/flow-artifact-sync; invocation_id:text; operation:execute; updated_at:timestamp; plan:reference; code:code-snapshot（省略可）; feedback:reference（省略可）; feedback_results:feedback-result[]（省略可）; tasks:task-progress[]; verifications:verification[]; blocker:text\|null; commit:小文字16進40〜64桁\|null; project_knowledge:project-knowledge（省略可） |
 | review-source | phase:design/plan/implement; review_stage:design/decision/final/implement; review_cycle_id:cycle ID; target:reference; design:reference\|null; code:code-snapshot（Implement以外は省略、Implementは正常評価時必須）; findings:finding[]; failure:failure\|null; schema_version:flow/review-source-v2; revision:1; source_id:text; source_kind:ai/human; status:passed/changes_required/blocked/unable; created_at:timestamp; project_knowledge:project-knowledge（省略可） |
@@ -173,6 +174,7 @@ gateとscope_candidateのdecision_refsには、レビュー対象成果物のfro
 judgmentはid/question/background/options/recommendation/reason/answer_format。
 現在scopeの成立に必須な問題だけをgateとし、追加scopeはstatusから除外する。
 decision reviewではscope_candidateを生成しない。
+Design・Plan finalで後続作業への分割を提案するscope_candidateには `kind: task_split` を設定する。
 
 sourceのstatusはfailureありならunable、human_decision gateありならblocked、revise gateありなら
 changes_required、gateなしならpassed。failureはkind execution|contract/reason。

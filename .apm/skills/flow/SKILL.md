@@ -5,7 +5,7 @@ disable-model-invocation: true
 user-invocable: true
 ---
 
-# Flow 5.1.0
+# Flow 5.2.0
 
 ## 起動と責務
 
@@ -200,7 +200,10 @@ Human modeでレビューを行う場合は[human-review.md](references/human-re
 Plan decisionのhuman reviewは質問への回答を求めず、質問が提示可能かだけを評価する。
 
 scope_candidateはreview status・counter・human切替へ影響しない。
-passedに候補があればまとめて提示し、除外を推奨する。excludeで現在のpassedを維持し、
+passedに候補があればまとめて提示する。通常候補は除外を推奨し、Design・Plan finalの
+`kind: task_split` は[分割と後続タスクの保存](references/task-splitting.md)に従い、根拠に即した推奨を示す。
+分割の採用・書き出し先・内容を承認されたら、割り込みで保存を確認してから改訂・再計画へ進む。
+excludeで現在のpassedを維持し、
 adoptした項目だけをfeedbackへ正規化して改訂・再reviewする。
 Implementの候補は現在Plan内の整理だけをreviseへ渡す。Plan外の範囲・責務・契約変更は採用意思だけで実装せず、
 戻り先と修正範囲を明示した人間承認付き再計画へ接続する。

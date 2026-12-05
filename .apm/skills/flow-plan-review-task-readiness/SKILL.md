@@ -40,6 +40,12 @@ Planで新たに確定した重要HOWの根拠・前提と、その成立を確�
 decision_refsには対象成果物のquestions[].idだけを指定し、該当がなければ `[]` とする。
 採用済みの利用者回答を自動変更せず、変更が必要ならhuman_decisionとして返す。
 
+## タスク分割の提案
+
+[分割基準](../flow/references/task-splitting.md)に従い、想定差分、責務、依存関係と検証方法から
+1本のPRのレビュー負荷を評価する。先行PRだけでも受け入れ可能な境界があれば、
+根拠と分割案を `kind: task_split` のscope_candidateへ記録する。採用済みの分割は、根拠が変わった場合に見直す。
+
 ## 出力
 
 review-source-v2、source_kind ai、statusは`passed | changes_required | blocked | unable`。

@@ -589,6 +589,25 @@ export function transition(store: Store, request: Fields): FlowState {
           ),
           "Only adopted candidates may create feedback",
         );
+        const review = state.active_review!;
+        const adopted = new Set(fm.items.map((item: Fields) => item.target));
+        const writeback = state.interrupts?.find(
+          (item) =>
+            item.status === "completed" &&
+            item.origin_event_ids.includes(response.event_id) &&
+            item.task_split?.review_cycle_id === review.review_cycle_id,
+        )?.task_split;
+        check(
+          store
+            .reviewResult(state, !writeback)
+            .findings.every(
+              (finding: Fields) =>
+                finding.kind !== "task_split" ||
+                !adopted.has(finding.id) ||
+                writeback?.candidate_ids.includes(finding.id),
+            ),
+          "Verify task split writeback before adopting the candidate",
+        );
         writer(fm.phase, "revise", fr);
       }
     } else {
@@ -717,7 +736,12 @@ export function transition(store: Store, request: Fields): FlowState {
         );
         store.checkDocumentInputs(im);
         fields("delivery_event_id");
-        verifyDelivery(store, state, args.delivery_event_id, im.code.repository);
+        verifyDelivery(
+          store,
+          state,
+          args.delivery_event_id,
+          im.code.repository,
+        );
         Object.assign(state, {
           phase: "completed",
           state: "completed",

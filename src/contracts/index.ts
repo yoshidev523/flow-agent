@@ -101,6 +101,7 @@ export const FindingSchema = z.discriminatedUnion("classification", [
     evidence: text,
     impact: text,
     recommendation: text,
+    kind: z.literal("task_split").optional(),
   }),
 ]);
 
@@ -416,10 +417,23 @@ export const InterruptBasisSchema = z.strictObject({
     implement: ReferenceSchema.nullable(),
   }),
 });
+export const TaskSplitApprovalSchema = z.strictObject({
+  candidate_ids: z.array(text).min(1),
+  destination: text,
+  tasks: z.array(z.strictObject({ id: text, content: text })).min(1),
+});
+export const TaskSplitReceiptSchema = z.strictObject({
+  task_id: text,
+  reference: text,
+});
+const TaskSplitWritebackSchema = TaskSplitApprovalSchema.extend({
+  review_cycle_id: text,
+  saved: z.array(TaskSplitReceiptSchema),
+});
 export const InterruptSchema = z.strictObject({
   id: text,
-  kind: z.enum(["async_feedback", "project_knowledge"]),
-  operation: z.enum(["feedback", "assess", "update"]),
+  kind: z.enum(["async_feedback", "project_knowledge", "task_split"]),
+  operation: z.enum(["feedback", "assess", "update", "writeback"]),
   origin_event_ids: z.array(text).min(1),
   reason: text,
   parent_id: text.nullable(),
@@ -429,6 +443,7 @@ export const InterruptSchema = z.strictObject({
   result: InterruptResultSchema.nullable(),
   presentation: text.nullable(),
   outcome: z.enum(["continue", "revise", "replan", "block"]).nullable(),
+  task_split: TaskSplitWritebackSchema.optional(),
 });
 
 export const FlowStateSchema = z.strictObject({
@@ -576,6 +591,7 @@ export const contracts = {
   interrupt: InterruptSchema,
   "interrupt-basis": InterruptBasisSchema,
   "interrupt-result": InterruptResultSchema,
+  "task-split-writeback": TaskSplitWritebackSchema,
   "interrupt-proposal": InterruptProposalSchema,
   checkpoint: CheckpointSchema,
   "checkpoint-request": CheckpointRequestSchema,

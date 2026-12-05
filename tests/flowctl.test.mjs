@@ -3045,6 +3045,137 @@ function finishInterruption(
     replan,
   });
 }
+for (const stage of ["design", "plan_final"]) {
+  fixture(`approved task split survives partial writeback in ${stage}`, (x) => {
+    const design = x.writer("design");
+    const phase = stage === "design" ? "design" : "plan";
+    if (phase === "plan") {
+      x.review("design");
+      x.tr("advance");
+      x.writer("plan");
+    }
+    const backlog = x.store.path("tasks/backlog.md");
+    fs.mkdirSync(path.dirname(backlog), { recursive: true });
+    fs.writeFileSync(backlog, "# Backlog\n");
+    if (phase === "plan") {
+      const source = x.source.bind(x);
+      x.source = (id, ...args) => ({
+        ...source(id, ...args),
+        ...(id === "project-rules"
+          ? { project_knowledge: knowledgeRecord(backlog, "# Backlog\n") }
+          : {}),
+      });
+    }
+    const review = x.review(stage, [
+      {
+        id: "S-001",
+        classification: "scope_candidate",
+        kind: "task_split",
+        decision_refs: [],
+        proposal: "互換対応を先行する",
+        evidence: "互換性を別に検証できる",
+        impact: "後続機能は別PRになる",
+        recommendation: "分割を採用する",
+      },
+    ]);
+    assert.equal(review.status, "passed");
+    const ids = review.findings.map((finding) => finding.id);
+    const approval = x.interact(
+      "scope_candidate",
+      phase === "design" ? design : x.store.state().artifacts.plan,
+      ids,
+    );
+    const feedback = x.feedback(phase, "revise", [ids[0]]);
+    const answer = {
+      response_event_id: approval.event_id,
+      feedback_path: feedback.path,
+      source_path: null,
+      scope_disposition: "adopt",
+    };
+    assert.throws(() => x.tr("answer", answer), /Verify task split writeback/);
+    const enqueue = {
+      interrupt_id: "split-1",
+      kind: "task_split",
+      origin_event_ids: [approval.event_id],
+      reason: "分割内容と保存先を承認",
+      parent_id: null,
+      task_split: {
+        candidate_ids: ids,
+        destination: "tasks/backlog.md",
+        tasks: [
+          { id: "followup-1", content: "既存機能に接続する" },
+          { id: "followup-2", content: "移行後に旧形式を廃止する" },
+        ],
+      },
+    };
+    const unrelated = x.event(
+      "interaction.received",
+      {
+        interaction_id: "another-prompt",
+        prompt_event_id: null,
+        text: "別件の承認",
+      },
+      randomUUID(),
+      "human",
+    );
+    assert.throws(
+      () =>
+        x.tr("enqueue_interrupt", {
+          ...enqueue,
+          origin_event_ids: [unrelated.event_id],
+        }),
+      /human approval for the current prompt/,
+    );
+    x.tr("enqueue_interrupt", enqueue);
+    x.tr("begin_interrupt", { interrupt_id: enqueue.interrupt_id });
+    const firstReceipt = {
+      interrupt_id: enqueue.interrupt_id,
+      receipt: {
+        task_id: "followup-1",
+        reference: "tasks/backlog.md#followup-1",
+      },
+    };
+    fs.appendFileSync(backlog, "\n## followup-1\n既存機能に接続する\n");
+    x.tr("record_task_split_progress", firstReceipt);
+    assert.throws(() => x.tr("answer", answer), /pending interruption/);
+    assert.throws(
+      () =>
+        x.tr("record_interrupt_result", {
+          interrupt_id: enqueue.interrupt_id,
+          result: interruptionResult(),
+        }),
+      /Verify all approved follow-up tasks/,
+    );
+    x.store = new f.Store(x.root);
+    const resumed = x.store.resumeCheck();
+    assert.match(resumed.attention, /1\/2 verified/);
+    assert.deepEqual(resumed.state.interrupts[0].task_split.saved, [
+      firstReceipt.receipt,
+    ]);
+    assert.throws(
+      () => x.tr("record_task_split_progress", firstReceipt),
+      /unsaved approved task/,
+    );
+    fs.appendFileSync(backlog, "\n## followup-2\n移行後に旧形式を廃止する\n");
+    x.tr("record_task_split_progress", {
+      interrupt_id: enqueue.interrupt_id,
+      receipt: {
+        task_id: "followup-2",
+        reference: "tasks/backlog.md#followup-2",
+      },
+    });
+    finishInterruption(x, enqueue.interrupt_id);
+    assert.equal(x.store.state().waiting.kind, "scope_candidate");
+    assert.ok(x.store.resumeCheck().attention.includes(approval.event_id));
+    assert.match(
+      fs.readFileSync(x.store.path("audit.md"), "utf8"),
+      /tasks\/backlog\.md#followup-2/,
+    );
+    x.tr("answer", answer);
+    assert.equal(x.store.state().pending_operation, "revise");
+    assert.equal(x.store.state().counters[stage].automatic_revision, 0);
+  });
+}
 fixture(
   "interruptions pause at safe boundaries, queue FIFO and preserve writer output",
   (x) => {

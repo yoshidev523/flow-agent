@@ -62,10 +62,12 @@ do
   node "$flow_sync_only_dir/flow-artifact-sync/scripts/flowctl.js" --help >/dev/null
   cmp "$flow_source_dir/.apm/skills/flow/scripts/flowctl.js" "$flow_consumer_dir/$skill_root/skills/flow/scripts/flowctl.js"
   test -f "$flow_consumer_dir/$skill_root/skills/flow/references/project-knowledge.md"
+  cmp "$flow_source_dir/.apm/skills/flow/references/task-splitting.md" "$flow_consumer_dir/$skill_root/skills/flow/references/task-splitting.md"
   cmp "$flow_source_dir/.apm/skills/flow-session-report/assets/session-report.html" "$flow_consumer_dir/$skill_root/skills/flow-session-report/assets/session-report.html"
   cmp "$flow_source_dir/.apm/skills/flow-session-report/assets/session-report-example.html" "$flow_consumer_dir/$skill_root/skills/flow-session-report/assets/session-report-example.html"
   cmp "$flow_source_dir/.apm/skills/flow-session-report/assets/diagram-samples.html" "$flow_consumer_dir/$skill_root/skills/flow-session-report/assets/diagram-samples.html"
   test -f "$flow_consumer_dir/$skill_root/skills/flow-artifact-sync/references/project-knowledge.md"
+  cmp "$flow_source_dir/.apm/skills/flow/references/task-splitting.md" "$flow_consumer_dir/$skill_root/skills/flow-artifact-sync/references/task-splitting.md"
   cmp "$flow_source_dir/.apm/skills/flow/references/contracts.md" "$flow_consumer_dir/$skill_root/skills/flow/references/contracts.md"
   test ! -e "$flow_consumer_dir/$skill_root/skills/flow/references/contracts.schema.json"
   test -f "$flow_consumer_dir/$skill_root/skills/flow/assets/templates/design.md"

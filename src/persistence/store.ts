@@ -1161,7 +1161,7 @@ export class Store extends Files {
       "State differs from committed audit snapshot",
     );
   }
-  reviewResult(state: FlowState): Fields {
+  reviewResult(state: FlowState, checkInputs = true): Fields {
     const active = state.active_review;
     check(active, "No active review", true);
     const ref = state.reviews[active.stage];
@@ -1182,7 +1182,8 @@ export class Store extends Files {
       check(equal(result.code, im.code), "Review code snapshot mismatch");
       checkCodeSnapshot(this.root, im.code, im.commit);
     }
-    if (result.status === "passed") this.checkDocumentInputs(result);
+    if (checkInputs && result.status === "passed")
+      this.checkDocumentInputs(result);
     this.reference(active.target);
     if (active.design) this.reference(active.design);
     return result;
@@ -1309,13 +1310,16 @@ export class Store extends Files {
         attention:
           "Inspect checkpoint commit/tag and use checkpoint-recover; Git operations were not repeated",
       };
-    if (pendingInterrupt(state) && !state.replan && !state.active_invocation)
+    const interruption = pendingInterrupt(state);
+    if (interruption && !state.replan && !state.active_invocation)
       return {
         state,
         recovered_events: recovered,
         attention: state.pending_feedback
-          ? `Complete pending feedback ${state.pending_feedback.path} before starting queued interruption ${pendingInterrupt(state)!.id}; inspect any prior failure before resuming`
-          : `Inspect interruption ${pendingInterrupt(state)!.id} (${pendingInterrupt(state)!.status}); record, present and assess its result before ordinary work; do not repeat external updates automatically`,
+          ? `Complete pending feedback ${state.pending_feedback.path} before starting queued interruption ${interruption.id}; inspect any prior failure before resuming`
+          : interruption.task_split
+            ? `Inspect task split writeback ${interruption.id} (${interruption.status}, ${interruption.task_split.saved.length}/${interruption.task_split.tasks.length} verified); reconcile approved tasks at the destination before any retry`
+            : `Inspect interruption ${interruption.id} (${interruption.status}); record, present and assess its result before ordinary work; do not repeat external updates automatically`,
       };
     if (state.replan?.approved)
       return {
@@ -1354,12 +1358,29 @@ export class Store extends Files {
     }
     if (state.waiting) this.reference(state.waiting.target);
     for (const r of Object.values(state.reviews)) if (r) this.reference(r);
+    const completedWriteback =
+      state.waiting?.kind === "scope_candidate"
+        ? state.interrupts?.find(
+            (item) =>
+              item.status === "completed" &&
+              item.task_split &&
+              item.task_split.review_cycle_id ===
+                state.active_review?.review_cycle_id &&
+              events.some(
+                (event) =>
+                  event.event_id === item.origin_event_ids[0] &&
+                  event.data.prompt_event_id === state.waiting?.prompt_event_id,
+              ),
+          )
+        : undefined;
     return {
       state,
       recovered_events: recovered,
       attention: state.active_invocation
         ? "Inspect active invocation before re-execution"
-        : null,
+        : completedWriteback
+          ? `Task split writeback ${completedWriteback.id} is verified; use recorded approval ${completedWriteback.origin_event_ids[0]} to resolve the pending candidate`
+          : null,
     };
   }
 }

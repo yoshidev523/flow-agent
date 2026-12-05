@@ -9,7 +9,7 @@
 `apm.lock.yaml`で管理します。
 
 機能ごとの実行成果物は`flow-spec/YYYYMMDD_feature/`へ保存します。
-Flow 5.1.0では`flow-state.yml`、事実履歴の`audit.md`、復旧用の`.flow/journal.md`、固定pathの
+Flow 5.2.0では`flow-state.yml`、事実履歴の`audit.md`、復旧用の`.flow/journal.md`、固定pathの
 `artifacts/design.md`、`artifacts/plan.md`、`artifacts/implement.md`を使います。
 固定Markdown成果物はrevisionと変更履歴を更新し、revision別fileは作りません。
 レビュー済みの実装と判断の説明は派生成果物として固定pathの`artifacts/session-report.html`に保存します。
@@ -171,6 +171,10 @@ human modeへの切替を行います。
 
 ## プロジェクト知識
 
+未完了の後続タスクは [`tasks/backlog.md`](tasks/backlog.md) を確認します。
+別の置き場を利用者が指定した場合は、その指示に従います。分割でタスクを追加する場合は、
+保存先と記載内容の承認を得てから書き出します。完了した項目は一覧から外します。
+
 Design・Plan・Implementは適用範囲のAGENTS.mdと参照文書を確認し、project_knowledgeへ
 出典・digest・適用結果を記録します。参照・保存先はprojectの文書運用に従い、別repositoryや
 外部文書serviceも対象です。AGENTS.mdは入口を保ち、代替正本やルールの複製台帳を作りません。
@@ -272,7 +276,7 @@ agent定義はfront matter後を「あなたは〜です。」で始め、「主
 履歴には確立済みのcommit規約がないため、命令形で対象を明確にした短い件名を使います。
 PRには目的、変更file、検証結果または未実施理由を記載し、関連Issueがあればlinkします。
 
-## Flow 5.1.0 の機械処理
+## Flow 5.2.0 の機械処理
 
 HOWは`.apm/skills/flow/references/`、schemaの正本は`src/contracts/`のZod定義です。
 実行処理はTypeScriptで実装し、依存を含む`scripts/flowctl.js`をFlow skillへ同梱します。

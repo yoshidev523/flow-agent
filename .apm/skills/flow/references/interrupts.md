@@ -1,7 +1,8 @@
 # 共通の割り込み管理
 
-Flow内の非同期feedbackとプロジェクト知識の確認・採用済み更新を、phaseと直交する割り込みとして扱う。
+Flow内の非同期feedback、プロジェクト知識の確認・採用済み更新、承認済み後続タスクの書き出しを、phaseと直交する割り込みとして扱う。
 独立したleafの利用にはFlow stateを要求しない。phase境界のrequest/result成果物は追加しない。
+`task_split` の受付・項目別の進捗記録・復旧は[タスク分割](task-splitting.md)に従う。
 
 ## 受付と一時停止
 
@@ -10,7 +11,7 @@ Flow内の非同期feedbackとプロジェクト知識の確認・採用済み�
    扱う既存のinteraction.receivedに紐づける。自発的feedbackはactor human、prompt_event_id null。
    通常質問の回答は既存answerを使い、資料の要約を回答・承認原文として使わない。
 2. enqueue_interruptで一意ID、kind、元event ID、理由、parent_idを登録する。
-   kindはasync_feedbackまたはproject_knowledge。同じ種類・元event集合の重複受付を拒否する。
+   kindはasync_feedback、project_knowledge、task_split。同じ種類・元event集合の重複受付を拒否する。
    完了前の知識確認は当該成果物・review・判断の根拠eventに紐づける。同じ根拠を使う既存の結果と
    提示状況を照合し、未確認または根拠の変わった範囲を確認する。
    既存の更新承認を再利用する場合は、その原文の人間回答eventも受付時のorigin_event_idsへ含める。

@@ -27165,7 +27165,8 @@ var FindingSchema = external_exports.discriminatedUnion("classification", [
     proposal: text,
     evidence: text,
     impact: text,
-    recommendation: text
+    recommendation: text,
+    kind: external_exports.literal("task_split").optional()
   })
 ]);
 var VerificationPlanSchema = external_exports.strictObject({
@@ -27452,10 +27453,23 @@ var InterruptBasisSchema = external_exports.strictObject({
     implement: ReferenceSchema.nullable()
   })
 });
+var TaskSplitApprovalSchema = external_exports.strictObject({
+  candidate_ids: external_exports.array(text).min(1),
+  destination: text,
+  tasks: external_exports.array(external_exports.strictObject({ id: text, content: text })).min(1)
+});
+var TaskSplitReceiptSchema = external_exports.strictObject({
+  task_id: text,
+  reference: text
+});
+var TaskSplitWritebackSchema = TaskSplitApprovalSchema.extend({
+  review_cycle_id: text,
+  saved: external_exports.array(TaskSplitReceiptSchema)
+});
 var InterruptSchema = external_exports.strictObject({
   id: text,
-  kind: external_exports.enum(["async_feedback", "project_knowledge"]),
-  operation: external_exports.enum(["feedback", "assess", "update"]),
+  kind: external_exports.enum(["async_feedback", "project_knowledge", "task_split"]),
+  operation: external_exports.enum(["feedback", "assess", "update", "writeback"]),
   origin_event_ids: external_exports.array(text).min(1),
   reason: text,
   parent_id: text.nullable(),
@@ -27464,7 +27478,8 @@ var InterruptSchema = external_exports.strictObject({
   basis: InterruptBasisSchema.nullable(),
   result: InterruptResultSchema.nullable(),
   presentation: text.nullable(),
-  outcome: external_exports.enum(["continue", "revise", "replan", "block"]).nullable()
+  outcome: external_exports.enum(["continue", "revise", "replan", "block"]).nullable(),
+  task_split: TaskSplitWritebackSchema.optional()
 });
 var FlowStateSchema = external_exports.strictObject({
   schema_version: external_exports.literal("flow/flow-state-v2"),
@@ -27607,6 +27622,7 @@ var contracts = {
   interrupt: InterruptSchema,
   "interrupt-basis": InterruptBasisSchema,
   "interrupt-result": InterruptResultSchema,
+  "task-split-writeback": TaskSplitWritebackSchema,
   "interrupt-proposal": InterruptProposalSchema,
   checkpoint: CheckpointSchema,
   "checkpoint-request": CheckpointRequestSchema,
@@ -27996,6 +28012,7 @@ function auditView(meta3, events) {
         if (args && [
           "enqueue_interrupt",
           "begin_interrupt",
+          "record_task_split_progress",
           "record_interrupt_result",
           "present_interrupt",
           "finish_interrupt",
@@ -28007,18 +28024,23 @@ function auditView(meta3, events) {
           title = {
             enqueue_interrupt: "\u5272\u308A\u8FBC\u307F\u53D7\u4ED8",
             begin_interrupt: "\u5272\u308A\u8FBC\u307F\u958B\u59CB",
+            record_task_split_progress: "\u5F8C\u7D9A\u30BF\u30B9\u30AF\u306E\u4FDD\u5B58\u78BA\u8A8D",
             record_interrupt_result: "\u5272\u308A\u8FBC\u307F\u7D50\u679C",
             present_interrupt: "\u5272\u308A\u8FBC\u307F\u7D50\u679C\u306E\u63D0\u793A",
             finish_interrupt: "\u5272\u308A\u8FBC\u307F\u7D42\u4E86",
             decide_interrupt_proposal: "\u5272\u308A\u8FBC\u307F\u63D0\u6848\u306E\u63A1\u5426"
           }[d.action];
-          fact = d.action === "record_interrupt_result" ? record2.result.summary : d.action === "present_interrupt" ? args.text : d.action === "finish_interrupt" ? `${args.interrupt_id}: ${record2.outcome}\u3002${args.reason}` : d.action === "decide_interrupt_proposal" ? `${args.interrupt_id}/${args.proposal_id}: ${args.disposition}` : `${args.interrupt_id}: ${record2.kind}\u3002${record2.reason}`;
+          fact = d.action === "record_task_split_progress" ? `${args.interrupt_id}/${args.receipt.task_id}\u3092\u4FDD\u5B58\u5148\u3067\u78BA\u8A8D\u3057\u305F\u3002` : d.action === "record_interrupt_result" ? record2.result.summary : d.action === "present_interrupt" ? args.text : d.action === "finish_interrupt" ? `${args.interrupt_id}: ${record2.outcome}\u3002${args.reason}` : d.action === "decide_interrupt_proposal" ? `${args.interrupt_id}/${args.proposal_id}: ${args.disposition}` : `${args.interrupt_id}: ${record2.kind}\u3002${record2.reason}`;
           reason = d.action === "record_interrupt_result" ? record2.result.reason : "";
           references = d.evidence.map(ref);
           if (record2.origin_event_ids)
             references.push(...record2.origin_event_ids);
           if (d.action === "record_interrupt_result")
             references.push(...record2.result.evidence);
+          if (d.action === "enqueue_interrupt" && record2.task_split)
+            references.push(record2.task_split.destination);
+          if (d.action === "record_task_split_progress")
+            references.push(args.receipt.reference);
           if (d.action === "decide_interrupt_proposal")
             references.push(args.response_event_id);
           break;
@@ -28619,6 +28641,10 @@ function validateMeta(meta3, body) {
       "Decision review cannot contain scope candidates"
     );
     requireCondition(
+      ["design", "final"].includes(meta3.review_stage) || !meta3.findings.some((f) => f.kind === "task_split"),
+      "Task split candidates require Design or Plan final review"
+    );
+    requireCondition(
       meta3.status === (meta3.failure ? kind === "review-source" ? "unable" : "incomplete" : findingStatus(meta3.findings)),
       "Review status disagrees with gates/failure"
     );
@@ -28677,9 +28703,19 @@ function validateMeta(meta3, body) {
         "Completed interruption requires presentation"
       );
       requireCondition(
-        item.kind === "async_feedback" === (item.operation === "feedback"),
+        item.kind === "async_feedback" === (item.operation === "feedback") && item.kind === "task_split" === (item.operation === "writeback") && item.kind === "task_split" === Boolean(item.task_split),
         "Interruption kind/operation mismatch"
       );
+      if (item.task_split) {
+        const split = item.task_split;
+        uniqueIds(split.tasks, "task split task");
+        requireCondition(
+          new Set(split.candidate_ids).size === split.candidate_ids.length && new Set(split.saved.map((receipt) => receipt.task_id)).size === split.saved.length && split.saved.every(
+            (receipt) => split.tasks.some((task) => task.id === receipt.task_id)
+          ) && (item.status !== "queued" || !split.saved.length) && (!item.result || split.saved.length === split.tasks.length),
+          "Task split writeback progress mismatch"
+        );
+      }
       requireCondition(
         item.operation === "update" === Boolean(item.proposal_id),
         "Update interruption requires adopted proposal"
@@ -29378,6 +29414,7 @@ function replanTransition(store, state, action, args, evidence) {
 var INTERRUPT_ACTIONS = [
   "enqueue_interrupt",
   "begin_interrupt",
+  "record_task_split_progress",
   "record_interrupt_result",
   "present_interrupt",
   "finish_interrupt",
@@ -29407,14 +29444,22 @@ function interruptTransition(store, state, action, args, evidence) {
     return item2;
   };
   if (action === "enqueue_interrupt") {
-    fields("interrupt_id", "kind", "origin_event_ids", "reason", "parent_id");
+    const split = args.kind === "task_split";
+    fields(
+      "interrupt_id",
+      "kind",
+      "origin_event_ids",
+      "reason",
+      "parent_id",
+      ...split ? ["task_split"] : []
+    );
     requireCondition(
       !records.some((i) => i.id === args.interrupt_id),
       "Interruption ID already used",
       true
     );
     requireCondition(
-      ["async_feedback", "project_knowledge"].includes(args.kind),
+      ["async_feedback", "project_knowledge", "task_split"].includes(args.kind),
       "Unknown interruption kind"
     );
     requireCondition(
@@ -29443,10 +29488,50 @@ function interruptTransition(store, state, action, args, evidence) {
       "Interruption trigger already registered",
       true
     );
+    let writeback;
+    if (split) {
+      const parsed = TaskSplitApprovalSchema.safeParse(args.task_split);
+      requireCondition(parsed.success, "Invalid task split writeback");
+      const plan = parsed.data;
+      const waiting = state.waiting;
+      const review = state.active_review;
+      requireCondition(
+        state.state === "waiting_for_input" && waiting?.kind === "scope_candidate" && (review?.stage === "design" || review?.stage === "plan_final") && args.parent_id === null && args.origin_event_ids.length === 1,
+        "Task split requires a pending Design or Plan final review proposal"
+      );
+      const response = origin(args.origin_event_ids[0]);
+      const prompt = origin(waiting.prompt_event_id);
+      requireCondition(
+        response.event_type === "interaction.received" && response.actor === "human" && response.data.prompt_event_id === prompt.event_id && response.data.interaction_id === prompt.data.interaction_id,
+        "Task split writeback requires human approval for the current prompt"
+      );
+      const findings = store.reviewResult(state).findings;
+      requireCondition(
+        new Set(plan.candidate_ids).size === plan.candidate_ids.length && plan.candidate_ids.every(
+          (id) => waiting.question_ids.includes(id) && findings.some(
+            (f) => f.id === id && f.kind === "task_split"
+          )
+        ) && !records.some(
+          (i) => i.task_split?.review_cycle_id === review.review_cycle_id && i.task_split.candidate_ids.some(
+            (id) => plan.candidate_ids.includes(id)
+          )
+        ),
+        "Task split candidates must be current and not already queued"
+      );
+      requireCondition(
+        plan.destination.trim() && new Set(plan.tasks.map((task) => task.id)).size === plan.tasks.length && plan.tasks.every((task) => task.id.trim() && task.content.trim()),
+        "Task split requires a destination and unique non-empty tasks"
+      );
+      writeback = {
+        ...plan,
+        review_cycle_id: review.review_cycle_id,
+        saved: []
+      };
+    }
     records.push({
       id: args.interrupt_id,
       kind: args.kind,
-      operation: args.kind === "async_feedback" ? "feedback" : "assess",
+      operation: writeback ? "writeback" : args.kind === "async_feedback" ? "feedback" : "assess",
       origin_event_ids: args.origin_event_ids,
       reason: args.reason,
       parent_id: args.parent_id,
@@ -29455,7 +29540,8 @@ function interruptTransition(store, state, action, args, evidence) {
       basis: null,
       result: null,
       presentation: null,
-      outcome: null
+      outcome: null,
+      ...writeback ? { task_split: writeback } : {}
     });
     return;
   }
@@ -29489,12 +29575,34 @@ function interruptTransition(store, state, action, args, evidence) {
       reviews: structuredClone(state.reviews)
     };
     item.status = "running";
+  } else if (action === "record_task_split_progress") {
+    fields("interrupt_id", "receipt");
+    const split = item.task_split;
+    requireCondition(
+      split && item.status === "running" && activeInterrupt(state) === item,
+      "Task split writeback is not running"
+    );
+    const parsed = TaskSplitReceiptSchema.safeParse(args.receipt);
+    requireCondition(parsed.success, "Invalid task split receipt");
+    const receipt = parsed.data;
+    requireCondition(
+      receipt.reference.trim() && split.tasks.some((task) => task.id === receipt.task_id) && !split.saved.some((saved) => saved.task_id === receipt.task_id),
+      "Task split receipt must identify an unsaved approved task"
+    );
+    split.saved.push(receipt);
   } else if (action === "record_interrupt_result") {
     fields("interrupt_id", "result");
     requireCondition(activeInterrupt(state) === item, "Interruption is not active", true);
     const parsed = InterruptResultSchema.safeParse(args.result);
     requireCondition(parsed.success, "Invalid interruption result");
     const result = parsed.data;
+    if (item.task_split) {
+      const { tasks, saved } = item.task_split;
+      requireCondition(
+        saved.length === tasks.length && result.effect === "continue" && !result.proposals.length && !result.unresolved.length,
+        "Verify all approved follow-up tasks before finishing writeback"
+      );
+    }
     requireCondition(
       result.proposals.every(
         (p) => p.disposition === "pending" && p.response_event_id === null
@@ -29634,7 +29742,16 @@ function interruptTransition(store, state, action, args, evidence) {
     );
     if (result.knowledge)
       store.checkKnowledgeDocuments({ project_knowledge: result.knowledge });
-    if (result.effect === "continue") {
+    if (item.task_split) {
+      for (const ref of [
+        ...Object.values(state.artifacts),
+        ...Object.values(state.reviews)
+      ])
+        if (ref) {
+          store.reference(ref);
+          evidence.push(ref);
+        }
+    } else if (result.effect === "continue") {
       for (const ref of [
         ...Object.values(state.artifacts),
         ...Object.values(state.reviews)
@@ -30178,6 +30295,17 @@ function transition(store, request) {
           ),
           "Only adopted candidates may create feedback"
         );
+        const review = state.active_review;
+        const adopted = new Set(fm.items.map((item) => item.target));
+        const writeback = state.interrupts?.find(
+          (item) => item.status === "completed" && item.origin_event_ids.includes(response.event_id) && item.task_split?.review_cycle_id === review.review_cycle_id
+        )?.task_split;
+        requireCondition(
+          store.reviewResult(state, !writeback).findings.every(
+            (finding) => finding.kind !== "task_split" || !adopted.has(finding.id) || writeback?.candidate_ids.includes(finding.id)
+          ),
+          "Verify task split writeback before adopting the candidate"
+        );
         writer(fm.phase, "revise", fr);
       }
     } else {
@@ -30284,7 +30412,12 @@ function transition(store, request) {
         );
         store.checkDocumentInputs(im);
         fields("delivery_event_id");
-        verifyDelivery(store, state, args.delivery_event_id, im.code.repository);
+        verifyDelivery(
+          store,
+          state,
+          args.delivery_event_id,
+          im.code.repository
+        );
         Object.assign(state, {
           phase: "completed",
           state: "completed",
@@ -31377,7 +31510,7 @@ ${dump(event)}\`\`\`
       "State differs from committed audit snapshot"
     );
   }
-  reviewResult(state) {
+  reviewResult(state, checkInputs = true) {
     const active = state.active_review;
     requireCondition(active, "No active review", true);
     const ref = state.reviews[active.stage];
@@ -31396,7 +31529,8 @@ ${dump(event)}\`\`\`
       requireCondition(equal(result.code, im.code), "Review code snapshot mismatch");
       checkCodeSnapshot(this.root, im.code, im.commit);
     }
-    if (result.status === "passed") this.checkDocumentInputs(result);
+    if (checkInputs && result.status === "passed")
+      this.checkDocumentInputs(result);
     this.reference(active.target);
     if (active.design) this.reference(active.design);
     return result;
@@ -31502,11 +31636,12 @@ ${dump(event)}\`\`\`
         recovered_events: recovered,
         attention: "Inspect checkpoint commit/tag and use checkpoint-recover; Git operations were not repeated"
       };
-    if (pendingInterrupt(state) && !state.replan && !state.active_invocation)
+    const interruption = pendingInterrupt(state);
+    if (interruption && !state.replan && !state.active_invocation)
       return {
         state,
         recovered_events: recovered,
-        attention: state.pending_feedback ? `Complete pending feedback ${state.pending_feedback.path} before starting queued interruption ${pendingInterrupt(state).id}; inspect any prior failure before resuming` : `Inspect interruption ${pendingInterrupt(state).id} (${pendingInterrupt(state).status}); record, present and assess its result before ordinary work; do not repeat external updates automatically`
+        attention: state.pending_feedback ? `Complete pending feedback ${state.pending_feedback.path} before starting queued interruption ${interruption.id}; inspect any prior failure before resuming` : interruption.task_split ? `Inspect task split writeback ${interruption.id} (${interruption.status}, ${interruption.task_split.saved.length}/${interruption.task_split.tasks.length} verified); reconcile approved tasks at the destination before any retry` : `Inspect interruption ${interruption.id} (${interruption.status}); record, present and assess its result before ordinary work; do not repeat external updates automatically`
       };
     if (state.replan?.approved)
       return {
@@ -31543,16 +31678,21 @@ ${dump(event)}\`\`\`
     }
     if (state.waiting) this.reference(state.waiting.target);
     for (const r of Object.values(state.reviews)) if (r) this.reference(r);
+    const completedWriteback = state.waiting?.kind === "scope_candidate" ? state.interrupts?.find(
+      (item) => item.status === "completed" && item.task_split && item.task_split.review_cycle_id === state.active_review?.review_cycle_id && events.some(
+        (event) => event.event_id === item.origin_event_ids[0] && event.data.prompt_event_id === state.waiting?.prompt_event_id
+      )
+    ) : void 0;
     return {
       state,
       recovered_events: recovered,
-      attention: state.active_invocation ? "Inspect active invocation before re-execution" : null
+      attention: state.active_invocation ? "Inspect active invocation before re-execution" : completedWriteback ? `Task split writeback ${completedWriteback.id} is verified; use recorded approval ${completedWriteback.origin_event_ids[0]} to resolve the pending candidate` : null
     };
   }
 };
 
 // src/cli.ts
-var help = `flowctl 5.1.0 \u2014 Flow persistence and contract guards
+var help = `flowctl 5.2.0 \u2014 Flow persistence and contract guards
 Usage: node flowctl.js --root FEATURE COMMAND [OPTIONS]
 Commands: init, publish, transition, audit-append, code-snapshot, review-check --request FILE|-
           validate PATH [--references]
@@ -31563,7 +31703,7 @@ Options: --version, --help
 async function main(argv = process.argv.slice(2)) {
   try {
     if (argv.includes("--version")) {
-      console.log("flowctl 5.1.0");
+      console.log("flowctl 5.2.0");
       return 0;
     }
     if (argv.includes("--help") || argv.includes("-h")) {
