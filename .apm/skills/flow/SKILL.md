@@ -5,7 +5,7 @@ disable-model-invocation: true
 user-invocable: true
 ---
 
-# Flow 5.0.0
+# Flow 5.1.0
 
 ## 起動と責務
 
@@ -95,7 +95,8 @@ phase移行後は検証済みstateから次の操作を取り出し、同じタ�
 利用者の回答待ち、人間承認付き再計画の承認待ち、規定手順での停止、または依頼範囲の完了で応答を終える。
 
 1. [資料の共有条件](references/project-knowledge.md#入力資料の保存前確認)を確認してから新規はinit、再開はresume-check。
-   初回writerの前に、開始時に受領した資料をflow.startedに紐付けて知識確認へ渡す。
+   初回writerの前に、資料の有無にかかわらずflow.startedに紐付けて知識確認を行う。
+   対象リポジトリのルートにAGENTS.mdがなければ、[作成を一度だけ提案する](references/project-knowledge.md#初回のagentsmd作成提案)。
    未完了invocationは実態確認前に再実行しない。
    interruptsの未処理分があれば[共通割り込み](references/interrupts.md)を処理し、結果確認後に通常手順へ戻る。
    未消費pending feedbackがある場合は、既に受け付けたwriter操作だけを先に完了してから割り込みを開始する。
