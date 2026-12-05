@@ -39,6 +39,12 @@ writerのreadyや既存資料との一致だけで判断根拠を妥当としな
 decision_refsには対象成果物のquestions[].idだけを指定し、該当がなければ `[]` とする。
 採用済みの利用者回答を自動変更せず、変更が必要ならhuman_decisionとして返す。
 
+## タスク分割の提案
+
+[分割基準](../flow/references/task-splitting.md)に従い、要件単位の独立した受け入れ条件と、
+移行・互換性などの手戻りリスクを確認する。今回と後続に分けることで改善できる場合は、
+根拠と分割案を `kind: task_split` のscope_candidateへ記録する。実装規模の見積もりは前提を示す。
+
 ## 出力
 
 review-source-v2、source_kind ai、statusは`passed | changes_required | blocked | unable`。

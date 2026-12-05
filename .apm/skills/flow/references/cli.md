@@ -128,8 +128,9 @@ feedback.createdでは原文イベントとitem IDの対応を記録する。
 | begin_replan | response_event_id、approval approve |
 | cancel_replan | response_event_id |
 | finish_replan | artifacts（design/plan/implementの参照またはnull） |
-| enqueue_interrupt | interrupt_id、kind async_feedback/project_knowledge、origin_event_ids、reason、parent_id（またはnull） |
+| enqueue_interrupt | interrupt_id、kind async_feedback/project_knowledge/task_split、origin_event_ids、reason、parent_id（またはnull）。task_splitの場合は承認済みのtask_splitを追加 |
 | begin_interrupt | interrupt_id |
+| record_task_split_progress | interrupt_id、receipt {task_id, reference}。保存先で今回確認した1項目 |
 | record_interrupt_result | interrupt_id、result（interrupt-result） |
 | present_interrupt | interrupt_id、text（提示全文）、proposal_ids（提示した全提案ID。なければ空配列） |
 | finish_interrupt | interrupt_id、reason（現状との照合理由）、replan（request_replanの追加field、またはnull） |
@@ -250,6 +251,9 @@ Implementのcompletedは作業完了であり、Flow完了にはstart_review imp
 ## 割り込みの処理
 
 [interrupts.md](interrupts.md)に従う。enqueue→begin→record result→present→finishの順で使う。
+分割後の書き出しではbeginの後に `record_task_split_progress` で全項目の確認を登録する。
+enqueue時の `task_split` は `{candidate_ids, destination, tasks}` で、tasksは `{id, content}` の配列。
+承認回答は現在のscope_candidate promptに属する必要がある。詳細は[タスク分割](task-splitting.md)を参照する。
 phase/stateはbeginで変更せず、元の回答待ち・review・pending操作を保持する。
 待機中は進行中invocationのfinish/fail、既に受け付けたpending feedbackのwriter起動・障害解消後のresume、
 既存replanの解決を許可する。未消費feedbackがあり進行中invocationがない場合、block/request_replanで継続を止めることもできる。

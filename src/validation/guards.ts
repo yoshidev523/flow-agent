@@ -385,6 +385,11 @@ export function validateMeta(meta: Fields, body?: string): ContractName {
       "Decision review cannot contain scope candidates",
     );
     check(
+      ["design", "final"].includes(meta.review_stage) ||
+        !meta.findings.some((f: Fields) => f.kind === "task_split"),
+      "Task split candidates require Design or Plan final review",
+    );
+    check(
       meta.status ===
         (meta.failure
           ? kind === "review-source"
@@ -452,9 +457,26 @@ export function validateMeta(meta: Fields, body?: string): ContractName {
         "Completed interruption requires presentation",
       );
       check(
-        (item.kind === "async_feedback") === (item.operation === "feedback"),
+        (item.kind === "async_feedback") === (item.operation === "feedback") &&
+          (item.kind === "task_split") === (item.operation === "writeback") &&
+          (item.kind === "task_split") === Boolean(item.task_split),
         "Interruption kind/operation mismatch",
       );
+      if (item.task_split) {
+        const split = item.task_split;
+        uniqueIds(split.tasks, "task split task");
+        check(
+          new Set(split.candidate_ids).size === split.candidate_ids.length &&
+            new Set(split.saved.map((receipt: Fields) => receipt.task_id))
+              .size === split.saved.length &&
+            split.saved.every((receipt: Fields) =>
+              split.tasks.some((task: Fields) => task.id === receipt.task_id),
+            ) &&
+            (item.status !== "queued" || !split.saved.length) &&
+            (!item.result || split.saved.length === split.tasks.length),
+          "Task split writeback progress mismatch",
+        );
+      }
       check(
         (item.operation === "update") === Boolean(item.proposal_id),
         "Update interruption requires adopted proposal",

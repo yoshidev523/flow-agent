@@ -44,6 +44,8 @@ Human reviewが必要です。
 
 全stageで、decision_refsには対象成果物のquestions[].idだけを指定し、該当がなければ `[]` とする。
 Implementでは常に `[]` とする。回答が本文の判断IDを参照していれば根拠欄（evidence）に記載する。
+Design・Plan finalで分割が提案された場合は[タスク分割の基準](task-splitting.md)を使い、
+候補を `kind: task_split` で記録する。レビュー回答と書き出し先・内容の承認は区別する。
 
 ## プロジェクト固有ルール
 
