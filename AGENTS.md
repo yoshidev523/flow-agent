@@ -9,7 +9,7 @@
 `apm.lock.yaml`で管理します。
 
 機能ごとの実行成果物は`flow-spec/YYYYMMDD_feature/`へ保存します。
-Flow 5.3.0では`flow-state.yml`、事実履歴の`audit.md`、復旧用の`.flow/journal.md`、固定pathの
+Flow 5.4.0では`flow-state.yml`、事実履歴の`audit.md`、復旧用の`.flow/journal.md`、固定pathの
 `artifacts/design.md`、`artifacts/plan.md`、`artifacts/implement.md`を使います。
 固定Markdown成果物はrevisionと変更履歴を更新し、revision別fileは作りません。
 レビュー済みの実装と判断の説明は派生成果物として固定pathの`artifacts/session-report.html`に保存します。
@@ -144,6 +144,9 @@ APMは自己package installを循環依存として扱うため、独立consumer
   評価します。最終reviewは採用済み判断の反映と現在のscopeの成立性を評価します。
   成立に必須な指摘だけをgateとし、周辺改善は追加scope候補へ分離します。
 - 追加scope候補はreview status、自動修正、human review切替へ影響させません。
+- Design・Plan最終reviewは要求内の成果物を通過させ、成果物に入った未承認の追加は縮小・除外を
+  指示するgateにします。任意候補の既定は見送りとし、review hubが今回の採否を確認する項目を
+  集約reviewに記録します。Flowは記録された項目を提示して回答を待ちます。
 - reviewerは既存の別選択肢を推奨できますが、利用者の回答変更や選択肢外の回答確定は
   行いません。
 - Implement executorは渡されたPlanと正規化済み修正feedbackの内容だけを扱い、上流状態・review判定を認識しません。
@@ -276,7 +279,7 @@ agent定義はfront matter後を「あなたは〜です。」で始め、「主
 履歴には確立済みのcommit規約がないため、命令形で対象を明確にした短い件名を使います。
 PRには目的、変更file、検証結果または未実施理由を記載し、関連Issueがあればlinkします。
 
-## Flow 5.3.0 の機械処理
+## Flow 5.4.0 の機械処理
 
 HOWは`.apm/skills/flow/references/`、schemaの正本は`src/contracts/`のZod定義です。
 実行処理はTypeScriptで実装し、依存を含む`scripts/flowctl.js`をFlow skillへ同梱します。

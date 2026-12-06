@@ -13,9 +13,20 @@ Flow state、利用者対話、対象の修正、他sourceとaggregateを扱わ�
 
 ## 入力と評価
 
-review cycle ID、対象path・revision・digest、出力path、feature directory。
+review cycle ID、対象path・revision・digest、出力path、feature directory、開始要求・
+追加指示・採用済み回答の参照。
 対象Designのstatusはready、review_stageはdesign、design参照はnull。
 契約不一致や評価不能ならunableとfailureを記録し、本文からstatusを推測しない。
+
+Designが補った振る舞い、対象利用者、制約、受け入れ条件を、開始要求・追加指示・採用済み回答・
+適用される必須ルールと照合する。候補となる項目を省くか狭めると、どの要求や既存契約が
+成立しなくなるかを確かめる。Designが追加した受け入れ条件も、その条件の出典まで確認する。
+成立に不要な未承認の追加が要件や受け入れ条件に入っていれば、縮小・除外を `gate / revise` とする。
+提案する価値がある案は、現行範囲から外したうえで別の `scope_candidate` にできる。
+旧候補の根拠を渡された場合は、除外後も案を別の提案として評価する。現在も有効な案は
+現行Designに対する新しいfindingとして記録する。旧sourceは案の出典として参照する。
+要求の解釈によって利用者の成果が変わり、利用可能な根拠で決められない場合は
+`gate / human_decision` で差分の判断だけを求める。
 
 findingはgateまたはscope_candidateへ分類する。
 gateは現在scopeの成立に必須の問題だけで、resolutionはreviseまたはhuman_decision。

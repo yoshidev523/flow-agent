@@ -42,6 +42,14 @@ Human reviewが必要です。
 
 ## 人間回答の正規化
 
+Designでは要求原文・採用済み回答、Plan finalでは合意済みDesignを根拠に、
+成果物に入った範囲外の追加も確認対象として提示する。縮小・除外の指摘はrevise gate、
+実行範囲に含まれていない任意の案はscope_candidateへ正規化する。
+今回の採用について人間が推奨や理由を示した場合は、sourceのrecommendationとimpactで
+hubへ引き継ぐ。提示対象の選定と採否確認は、集約reviewの確定後に行う。
+差し戻しで対象から除外された未処理の候補は、現在の成果物に照らして提案として有効かを確認する。
+現cycleに記録する候補には今回の回答と根拠を使う。
+
 全stageで、decision_refsには対象成果物のquestions[].idだけを指定し、該当がなければ `[]` とする。
 Implementでは常に `[]` とする。回答が本文の判断IDを参照していれば根拠欄（evidence）に記載する。
 Design・Plan finalで分割が提案された場合は[タスク分割の基準](task-splitting.md)を使い、

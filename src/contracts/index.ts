@@ -258,6 +258,8 @@ export const PhaseReviewSchema = z.strictObject({
   status: z.enum(["passed", "changes_required", "blocked", "incomplete"]),
   sources: z.array(ReferenceSchema),
   judgments: z.array(JudgmentSchema),
+  adoption_candidate_ids: z.array(text).optional(),
+  design_replan_candidate_ids: z.array(text).optional(),
   created_at: timestamp,
   source_paths: z
     .array(text)

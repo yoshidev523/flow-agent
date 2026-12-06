@@ -17,6 +17,14 @@ review cycle ID、対象path・revision・digest、出力path、feature director
 対象Planのstatusはready、review_stageはfinal。入力Design参照とPlanのinputsとの一致を確認する。
 契約不一致や評価不能ならunableとfailureを記録し、本文からstatusを推測しない。
 
+合意済みDesignと採用済み回答を基準に、タスク・変更対象・依存・検証が広がっていないか確認する。
+別機能への波及、公開契約、依存や継続運用の追加は、既存コードを見て、変更を省くか狭めても
+同じ受け入れ条件と既存契約を満たせるかを評価する。既存処理の再利用と別機能の移行は個別に評価する。
+未承認の追加がタスクや必須検証に入っていれば、縮小・除外を `gate / revise` とする。
+提案する価値がある案は、実装範囲から外したうえで別の `scope_candidate` にできる。
+旧候補の根拠を渡された場合は、除外後も案を別の提案として評価する。現在も有効な案は
+現在のPlan・Designに対する新しいfindingとして記録する。
+
 findingはgateまたはscope_candidateへ分類する。
 gateは現在scopeの成立に必須の問題だけで、resolutionはreviseまたはhuman_decision。
 対象、問題、根拠、要求変更、完了条件、decision_refsを持つ。

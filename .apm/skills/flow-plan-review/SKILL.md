@@ -15,6 +15,8 @@ writer修正、利用者対話、Flow state、phase移行を扱わない。
 
 feature directory、review cycle ID、mode、対象path・revision・digest、出力path、対象projectと対象範囲。
 Plan reviewでは入力Designの参照も必須。
+差し戻し時のaggregateをFlowから受け取ったら、未処理候補を出した担当reviewerに候補の根拠を渡す。
+現在のPlanとDesignで再評価したfindingだけを現cycleで集約する。human modeでは同じ根拠を確認対象にする。
 対象planのstatusは`ready`。対象とDesign参照を開始時・集約直前に確認する。
 
 ## Source収集と集約
@@ -27,6 +29,11 @@ Human modeではFlowが作ったsources/human.mdだけを読む。AI reviewerを
 review-checkへ必要な全source pathを渡す。欠落sourceのpathも省略しない。
 CLIが検証したstatus・sources・source_paths・findings・failure・judgments・project_knowledgeを変更せずaggregateへ使う。
 sourceの意味を変えず本文を整理する。同じ指摘の説明はまとめられるが、機械的なfindingを削除しない。
+passedの場合は各sourceの候補を照合し、今採用する具体的な理由と見送る場合の影響を
+説明できる案だけ、集約reviewの `adoption_candidate_ids` に入れる。該当がなければ空配列。
+重複する案は代表IDを選び、追加範囲と提示する理由、合意済みDesignへの影響を本文に記す。
+選んだ候補のうち、採用すると合意済みDesignの要件・制約・受け入れ条件・対象範囲が変わるIDを
+`design_replan_candidate_ids` に入れる。該当がなければ空配列。
 blockedではjudgmentsを利用者へそのまま提示できる本文へ整える。
 判断は質問、背景、2〜3選択肢、影響、推奨と理由、回答形式を持つ。
 利用者に代わって回答を変更せず、根拠のない条件や数値を追加しない。

@@ -27,6 +27,8 @@ decision_refsには対象Planのquestions[].idだけを指定し、該当がな�
 満たすべき条件をrevise gateとしてwriterへ返す。
 
 trade-off、残存risk、成立前提、受容判断があり必須制約と矛盾しなければpassedにできる。
+選択肢が合意済みDesignの範囲を変える場合は、差分を明示し、必要なDesign側の判断を
+Plan内の選択だけで確定できるように提示していないかを確認する。
 decision reviewでは質問と無関係な指摘やscope_candidateを作らない。
 
 ## 出力
