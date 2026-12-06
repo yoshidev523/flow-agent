@@ -142,6 +142,8 @@ waitのkindはwriter_question/human_review/review_decision/scope_candidate/imple
 Design・Plan finalのscope_candidateは、passed登録後に、現cycleのhubが集約reviewの
 `adoption_candidate_ids` に選定した全IDを提示して指定する。該当する候補がある場合は
 採否を処理してからadvanceする。該当がなければwaitせずadvanceする。
+Plan finalの `design_replan_candidate_ids` に含まれる候補の採用は、通常のadoptで受け付けない。
+scope_candidateの待機中から、戻り先と変更範囲を示すDesign再計画へ進む。
 Implement reviewでは現cycleの全候補IDを指定する。
 answerは先に人間回答の原文を監査へ保存する。
 質問への回答は対応promptを参照する。利用者からの自発的feedbackはprompt_event_id:nullで記録できる。不要な追加fieldはnullを指定する。

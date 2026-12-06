@@ -173,7 +173,13 @@ class Fixture {
       created_at: f.now(),
     };
   }
-  review(stage, findings = [], failure = null, missing = false, adoptionIds) {
+  review(
+    stage,
+    findings = [],
+    failure = null,
+    missing = false,
+    { adoptionIds = [], replanIds = [], priorReview } = {},
+  ) {
     this.tr("start_review", { stage });
     const ar = this.store.state().active_review,
       paths = [];
@@ -209,9 +215,16 @@ class Fixture {
         revision: 1,
         created_at: f.now(),
         mode: ar.mode,
-        ...(adoptionIds === undefined
-          ? {}
-          : { adoption_candidate_ids: adoptionIds }),
+        ...(result.status === "passed" &&
+        (stage === "design" || stage === "plan_final") &&
+        adoptionIds !== null
+          ? { adoption_candidate_ids: adoptionIds }
+          : {}),
+        ...(result.status === "passed" &&
+        stage === "plan_final" &&
+        replanIds !== null
+          ? { design_replan_candidate_ids: replanIds }
+          : {}),
       },
       invocation = randomUUID();
     this.tr("start_invocation", {
@@ -223,7 +236,7 @@ class Fixture {
         implement: "flow-implement-review",
       }[stage],
       operation: "review",
-      inputs: [ar.target],
+      inputs: priorReview ? [ar.target, priorReview] : [ar.target],
     });
     const [ref] = this.pub(ar.path, meta);
     this.tr("finish_invocation", { invocation_id: invocation, outputs: [ref] });
@@ -593,6 +606,7 @@ for (const [stage, phase, nextPhase] of [
         optionalScope,
       ]);
       assert.equal(review.status, "changes_required");
+      const priorReview = x.store.state().reviews[stage];
       assert.throws(() => x.tr("advance"), /Review did not pass/);
       const gateId = review.findings.find(
         (f) => f.classification === "gate",
@@ -620,8 +634,26 @@ for (const [stage, phase, nextPhase] of [
       meta.feedback_results = [
         { id: "F-001", result: "applied", location: "スコープ" },
       ];
-      x.writer(phase, "ready", "revise", inputs, meta);
-      assert.equal(x.review(stage).status, "passed");
+      const revised = x.writer(phase, "ready", "revise", inputs, meta);
+      const renewed = { ...optionalScope, id: "S-002" };
+      const selected = [f.EXPECTED[stage][0] + ":S-002"];
+      const nextReview = x.review(stage, [renewed], null, false, {
+        adoptionIds: selected,
+        priorReview,
+      });
+      assert.equal(nextReview.status, "passed");
+      assert.notEqual(nextReview.review_cycle_id, review.review_cycle_id);
+      assert.throws(
+        () => x.tr("advance"),
+        /Scope candidates require disposition/,
+      );
+      const response = x.interact("scope_candidate", revised, selected);
+      x.tr("answer", {
+        response_event_id: response.event_id,
+        feedback_path: null,
+        source_path: null,
+        scope_disposition: "exclude",
+      });
       assert.equal(x.tr("advance").phase, nextPhase);
     },
   );
@@ -646,7 +678,7 @@ for (const [stage, phase, nextPhase] of [
           ],
           null,
           false,
-          selected,
+          { adoptionIds: selected },
         );
         const deferred = findings.find(
           (finding) => !proposed.includes(finding.id),
@@ -716,7 +748,7 @@ fixture(
       });
     const selected = ["requirements:S-001"];
     const early = present(selected);
-    x.review("design", [optionalScope], null, false, selected);
+    x.review("design", [optionalScope], null, false, { adoptionIds: selected });
     assert.throws(
       () =>
         x.tr("wait", {
@@ -742,11 +774,82 @@ fixture(
     x.writer("design");
     assert.throws(
       () =>
-        x.review("design", [optionalScope], null, false, [
-          "requirements:S-999",
-        ]),
+        x.review("design", [optionalScope], null, false, {
+          adoptionIds: ["requirements:S-999"],
+        }),
       /Adoption candidates must be unique scope candidate IDs/,
     );
+  },
+);
+fixture(
+  "new passed reviews must explicitly record the hub's selections",
+  (x) => {
+    x.writer("design");
+    assert.throws(
+      () => x.review("design", [], null, false, { adoptionIds: null }),
+      /Passed review must record adoption_candidate_ids/,
+    );
+    const active = x.store.state().active_review;
+    assert.equal(fs.existsSync(x.store.path(active.path)), false);
+  },
+);
+fixture("Plan final must explicitly select Design replan candidates", (x) => {
+  x.writer("design");
+  x.review("design");
+  x.tr("advance");
+  x.writer("plan");
+  assert.throws(
+    () => x.review("plan_final", [], null, false, { replanIds: null }),
+    /Passed Plan final review must record design_replan_candidate_ids/,
+  );
+});
+fixture("Plan final replan IDs must come from the hub shortlist", (x) => {
+  x.writer("design");
+  x.review("design");
+  x.tr("advance");
+  x.writer("plan");
+  assert.throws(
+    () =>
+      x.review("plan_final", [optionalScope], null, false, {
+        replanIds: ["task-readiness:S-001"],
+      }),
+    /Design replan candidates must be unique selected Plan final candidate IDs/,
+  );
+});
+fixture(
+  "adopting a Design-changing Plan candidate requires approved replanning",
+  (x, t) => {
+    x.writer("design");
+    x.review("design");
+    x.tr("advance");
+    const plan = x.writer("plan");
+    const candidate = {
+      ...optionalScope,
+      proposal: "Designで対象外だった定期CSV配信を追加する",
+    };
+    const ids = ["task-readiness:S-001"];
+    x.review("plan_final", [candidate], null, false, {
+      adoptionIds: ids,
+      replanIds: ids,
+    });
+    const response = x.interact("scope_candidate", plan, ids);
+    const feedback = x.feedback("plan", "revise", ids);
+    assert.throws(
+      () =>
+        x.tr("answer", {
+          response_event_id: response.event_id,
+          feedback_path: feedback.path,
+          source_path: null,
+          scope_disposition: "adopt",
+        }),
+      /Selected candidate requires approved Design replanning/,
+    );
+    assert.equal(x.store.state().waiting.kind, "scope_candidate");
+    assert.equal(x.store.state().pending_feedback, null);
+    checkpointRepository(x, t);
+    approveFixtureReplan(x, "design");
+    assert.equal(x.store.state().replan.target_phase, "design");
+    assert.equal(x.store.state().replan.approved, true);
   },
 );
 fixture("automatic revision limit then human review", (x) => {
@@ -3271,7 +3374,7 @@ for (const stage of ["design", "plan_final"]) {
       ],
       null,
       false,
-      f.EXPECTED[stage].map((source) => source + ":S-001"),
+      { adoptionIds: f.EXPECTED[stage].map((source) => source + ":S-001") },
     );
     assert.equal(review.status, "passed");
     const ids = review.findings.map((finding) => finding.id);

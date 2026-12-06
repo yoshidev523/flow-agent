@@ -110,7 +110,7 @@ phase移行後は検証済みstateから次の操作を取り出し、同じタ�
    共有可能で単独で成立する人間回答の原文をinteraction.received、対応をfeedback.createdとして監査へ残す。
    正規化feedbackをpublishのfeedback/{phase}/nextで保存し、answer後にrespondを起動する。
 4. Design readyはstart_review design。AI hubはproject-rulesを含む3観点を直接起動し、human modeはFlowがsourceを作る。
-   共有可能な開始要求（`inputs/request.md`）、追加指示、採用済み回答の参照をレビューへ渡す。
+   開始要求（`inputs/request.md`）、追加指示、採用済み回答の参照をレビューへ渡す。
    hubのpublish結果を登録し、passedなら[追加scope候補](#human-modeと追加scope)を確認し、
    checkpoint-create後にadvanceでPlanへ進む。
    同じターンで手順2に従ってflow-plannerを起動し、結果を登録して手順5へ進む。
@@ -139,6 +139,10 @@ phase移行後は検証済みstateから次の操作を取り出し、同じタ�
   reviseでcounterを消費してwriterまたはexecutorを起動する。Implementのoperationはexecuteとし、
   Planと正規化feedbackを渡し、feedback_resultsで全itemを追跡させる。修正後は必須検証・commit・新cycle reviewを行う。使用済みならset_modeでhumanへ切り替える。
   DesignとPlan finalのrevise feedbackは集約reviewのrevise gate IDだけを参照する。
+  同じreviewに未処理のscope_candidateがあれば、旧aggregateの参照を次のreview開始前に取得する。
+  通常の再review・retry・human切替で再評価が済むまで、差し戻し時のaggregateを候補の根拠として
+  次のhubへ渡し、その参照をreviewのstart_invocationのinputsに含める。
+  再開時は監査のreviseとreview登録を照合して参照を取り直す。
   humanの変更要求は同じ正規化を行い修正後を再評価する。
 - blocked: hubが作った判断文を変更せず提示する。Design/Planは回答をanswer feedbackへ正規化する。
   Implementの上流判断変更はanswerで直接継続せず、人間承認付き再計画へ接続する。
@@ -210,10 +214,12 @@ Design・Plan finalでは候補を既定で見送り、reviewに残して現在�
 hubは各sourceの根拠と影響を集約し、今採用する理由がある候補を
 集約reviewの `adoption_candidate_ids` に記録する。
 Flowはpassed登録後、この一覧にある全ID、追加範囲、理由、見送る場合の影響をまとめて提示し、
-`wait scope_candidate` で回答を待つ。提示対象はhubの選定に従う。
+`wait scope_candidate` で回答を待つ。提示対象はhubの選定に従う。Plan finalの
+`design_replan_candidate_ids` は、採用時にDesignまで改訂する候補として明示する。
 excludeで現在のpassedを維持する。明示採用したIDと原文回答を照合し、採用分だけを
-feedbackへ正規化して改訂・再reviewする。Planの候補が合意済みDesignを変える場合は、
-採用された範囲を照合し、戻り先と変更範囲を示す人間承認付き再計画へ進む。
+feedbackへ正規化して改訂・再reviewする。`design_replan_candidate_ids` の候補が採用された場合は、
+通常の `answer adopt` を挟まず、候補の待機状態から人間承認付きDesign再計画へ進む。
+同時に採用されたPlan内の候補があれば回答を保持し、同期後の候補の再評価に渡す。
 `kind: task_split` を提案する場合は[分割と後続タスクの保存](references/task-splitting.md)に従い、
 分割・書き出し先・内容の承認と保存の確認を経て改訂・再計画へ進む。
 Implement reviewではpassedの候補をすべてまとめて提示し、採否の処理を済ませる。

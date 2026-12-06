@@ -44,7 +44,7 @@ SHA-256は保存完了後の全バイトから計算する。成果物自身のd
 | phase-artifact | schema_version:flow/phase-artifact-v2; artifact:design/plan; revision:integer>=1; status:needs_input/ready; producer:text; invocation_id:text; operation:create/revise/respond; updated_at:timestamp; inputs:reference[]; questions:question[]; feedback_results:feedback-result[]; tasks:task[]; verification_plan:verification-plan[]; handoff_checks:handoff-check[]; project_knowledge:project-knowledge（省略可） |
 | implement-artifact | schema_version:flow/implement-artifact-v2; artifact:implement; revision:integer>=1; status:in_progress/blocked/completed; producer:flow-implement/flow-artifact-sync; invocation_id:text; operation:execute; updated_at:timestamp; plan:reference; code:code-snapshot（省略可）; feedback:reference（省略可）; feedback_results:feedback-result[]（省略可）; tasks:task-progress[]; verifications:verification[]; blocker:text\|null; commit:小文字16進40〜64桁\|null; project_knowledge:project-knowledge（省略可） |
 | review-source | phase:design/plan/implement; review_stage:design/decision/final/implement; review_cycle_id:cycle ID; target:reference; design:reference\|null; code:code-snapshot（Implement以外は省略、Implementは正常評価時必須）; findings:finding[]; failure:failure\|null; schema_version:flow/review-source-v2; revision:1; source_id:text; source_kind:ai/human; status:passed/changes_required/blocked/unable; created_at:timestamp; project_knowledge:project-knowledge（省略可） |
-| phase-review | phase:design/plan/implement; review_stage:design/decision/final/implement; review_cycle_id:cycle ID; target:reference; design:reference\|null; code:code-snapshot（Implement以外は省略、Implementは正常評価時必須）; findings:finding[]; failure:failure\|null; schema_version:flow/phase-review-v2; revision:1; mode:ai/human; status:passed/changes_required/blocked/incomplete; sources:reference[]; judgments:judgment[]; adoption_candidate_ids:text[]（Design・Plan finalのpassedのみ、任意）; created_at:timestamp; source_paths:text[]（重複不可）; project_knowledge:project-knowledge（省略可） |
+| phase-review | phase:design/plan/implement; review_stage:design/decision/final/implement; review_cycle_id:cycle ID; target:reference; design:reference\|null; code:code-snapshot（Implement以外は省略、Implementは正常評価時必須）; findings:finding[]; failure:failure\|null; schema_version:flow/phase-review-v2; revision:1; mode:ai/human; status:passed/changes_required/blocked/incomplete; sources:reference[]; judgments:judgment[]; adoption_candidate_ids:text[]（Design・Plan finalのpassedのみ、新規publish時必須）; design_replan_candidate_ids:text[]（Plan finalのpassedのみ、新規publish時必須）; created_at:timestamp; source_paths:text[]（重複不可）; project_knowledge:project-knowledge（省略可） |
 | feedback-item | id:text; kind:change/answer; target:text; instruction:text; evidence:text; completion:text |
 | phase-feedback | schema_version:flow/phase-feedback-v2; revision:1; phase:design/plan/implement; target:reference; operation:revise/respond; created_at:timestamp; items:feedback-item[1..] |
 | counter | automatic_revision:0/1; execution_retry:0/1; human_retry:0/1 |
@@ -170,7 +170,11 @@ scope_candidateはid/classification/decision_refs/proposal/evidence/impact/recom
 Design・Plan finalのpassedでは、hubが今回の採否を確認する候補を集約reviewの
 `adoption_candidate_ids` に記録する。IDは集約findings内のscope_candidateを参照し、重複を許さない。
 候補の根拠はsourceから参照し、今採用する理由と見送った場合の影響を集約本文で説明する。
-選定は利用者の採用判断を表さない。空配列または省略の場合は今回の採用を確認しない。
+選定は利用者の採用判断を表さない。Plan finalの `design_replan_candidate_ids` は、
+選定済みIDのうち、採用するとDesignの範囲や契約が変わるIDの重複なしの一覧とする。
+この一覧に含まれる候補を通常のadoptで採用せず、承認付きDesign再計画へ進む。
+新規publishではDesign・Plan finalのpassedに `adoption_candidate_ids` を、Plan finalのpassedには
+`design_replan_candidate_ids` も必須とする。該当がなければ空配列。保存済みaggregateでは省略を許容する。
 gateとscope_candidateのdecision_refsには、レビュー対象成果物のfront matterにあるquestions[].idだけを指定する。
 該当する質問がなければ `[]` とする。Implementは質問を持たないため常に `[]` とする。
 本文の判断IDを指摘で参照するときは根拠欄（evidence）に記載する。
@@ -266,6 +270,8 @@ Design・Plan finalで成果物に入った未承認の追加は、縮小・除�
 revise feedbackは集約reviewにあるrevise gate IDをtargetに指定する。
 任意候補の既定は見送り。現在のpassed登録後にhubが選定した全候補を
 `wait scope_candidate` で待機し、同じ提示への人間回答を求める。
+差し戻しと同じcycleに未処理候補がある場合は、旧aggregateを次のreviewの参考資料として渡す。
+現在の成果物で再評価したfindingだけを新cycleへ記録する。
 
 start_invocationで起動を予約し、完了後finish_invocationでownerの出力を登録する。
 Flow内のwriterは承認したpending_operation/feedbackだけを使う。

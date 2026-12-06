@@ -635,15 +635,19 @@ export function transition(store: Store, request: Fields): FlowState {
             item.origin_event_ids.includes(response.event_id) &&
             item.task_split?.review_cycle_id === review.review_cycle_id,
         )?.task_split;
+        const result = store.reviewResult(state, !writeback);
+        const replanIds: string[] = result.design_replan_candidate_ids ?? [];
         check(
-          store
-            .reviewResult(state, !writeback)
-            .findings.every(
-              (finding: Fields) =>
-                finding.kind !== "task_split" ||
-                !adopted.has(finding.id) ||
-                writeback?.candidate_ids.includes(finding.id),
-            ),
+          !replanIds.some((id) => adopted.has(id)),
+          "Selected candidate requires approved Design replanning",
+        );
+        check(
+          result.findings.every(
+            (finding: Fields) =>
+              finding.kind !== "task_split" ||
+              !adopted.has(finding.id) ||
+              writeback?.candidate_ids.includes(finding.id),
+          ),
           "Verify task split writeback before adopting the candidate",
         );
         writer(fm.phase, "revise", fr);

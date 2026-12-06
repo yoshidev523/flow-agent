@@ -27308,6 +27308,7 @@ var PhaseReviewSchema = external_exports.strictObject({
   sources: external_exports.array(ReferenceSchema),
   judgments: external_exports.array(JudgmentSchema),
   adoption_candidate_ids: external_exports.array(text).optional(),
+  design_replan_candidate_ids: external_exports.array(text).optional(),
   created_at: timestamp,
   source_paths: external_exports.array(text).refine(
     (items) => new Set(items.map((item) => JSON.stringify(item))).size === items.length,
@@ -28660,6 +28661,13 @@ function validateMeta(meta3, body) {
             )
           ),
           "Adoption candidates must be unique scope candidate IDs from a passed Design or Plan final review"
+        );
+      }
+      if (meta3.design_replan_candidate_ids !== void 0) {
+        const ids = meta3.design_replan_candidate_ids;
+        requireCondition(
+          meta3.review_stage === "final" && meta3.status === "passed" && Array.isArray(meta3.adoption_candidate_ids) && ids.length === new Set(ids).size && ids.every((id) => meta3.adoption_candidate_ids.includes(id)),
+          "Design replan candidates must be unique selected Plan final candidate IDs"
         );
       }
       requireCondition(
@@ -30347,8 +30355,14 @@ function transition(store, request) {
         const writeback = state.interrupts?.find(
           (item) => item.status === "completed" && item.origin_event_ids.includes(response.event_id) && item.task_split?.review_cycle_id === review.review_cycle_id
         )?.task_split;
+        const result = store.reviewResult(state, !writeback);
+        const replanIds = result.design_replan_candidate_ids ?? [];
         requireCondition(
-          store.reviewResult(state, !writeback).findings.every(
+          !replanIds.some((id) => adopted.has(id)),
+          "Selected candidate requires approved Design replanning"
+        );
+        requireCondition(
+          result.findings.every(
             (finding) => finding.kind !== "task_split" || !adopted.has(finding.id) || writeback?.candidate_ids.includes(finding.id)
           ),
           "Verify task split writeback before adopting the candidate"
@@ -31334,6 +31348,18 @@ ${dump(event)}\`\`\`
       body = body.slice(0, index) + "## \u5909\u66F4\u5C65\u6B74" + history.trimEnd() + "\n" + entry;
     }
     validateMeta(meta3, body);
+    if (kind === "phase-review" && meta3.status === "passed") {
+      if (meta3.review_stage === "design" || meta3.review_stage === "final")
+        requireCondition(
+          Array.isArray(meta3.adoption_candidate_ids),
+          "Passed review must record adoption_candidate_ids"
+        );
+      if (meta3.review_stage === "final")
+        requireCondition(
+          Array.isArray(meta3.design_replan_candidate_ids),
+          "Passed Plan final review must record design_replan_candidate_ids"
+        );
+    }
     if (kind === "phase-feedback")
       requireCondition(
         new RegExp(

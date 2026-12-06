@@ -22,6 +22,8 @@ review cycle ID、対象path・revision・digest、出力path、feature director
 同じ受け入れ条件と既存契約を満たせるかを評価する。既存処理の再利用と別機能の移行は個別に評価する。
 未承認の追加がタスクや必須検証に入っていれば、縮小・除外を `gate / revise` とする。
 提案する価値がある案は、実装範囲から外したうえで別の `scope_candidate` にできる。
+旧候補の根拠を渡された場合は、除外後も案を別の提案として評価する。現在も有効な案は
+現在のPlan・Designに対する新しいfindingとして記録する。
 
 findingはgateまたはscope_candidateへ分類する。
 gateは現在scopeの成立に必須の問題だけで、resolutionはreviseまたはhuman_decision。

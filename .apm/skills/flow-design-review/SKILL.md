@@ -14,8 +14,10 @@ writer修正、利用者対話、Flow state、phase移行を扱わない。
 ## 入力
 
 feature directory、review cycle ID、mode、対象path・revision・digest、出力path、対象projectと対象範囲。
-Flowから共有可能な要求原文（通常は `inputs/request.md`）、追加指示、採用済み回答の参照を受け取り、
+Flowから開始要求（通常は `inputs/request.md`）、追加指示、採用済み回答の参照を受け取り、
 要件reviewerへ渡す。単独利用では呼出側から利用可能な根拠を受け取る。
+差し戻し時のaggregateをFlowから受け取ったら、未処理候補を出した担当reviewerに候補の根拠を渡す。
+現在のDesignで再評価したfindingだけを現cycleで集約する。human modeでは同じ根拠を確認対象にする。
 対象Designのstatusは`ready`。対象参照を開始時・集約直前に確認する。
 sourceとaggregateの`design`はnullとし、別のDesign入力を要求しない。
 

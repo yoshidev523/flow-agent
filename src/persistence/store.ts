@@ -916,6 +916,18 @@ export class Store extends Files {
         body.slice(0, index) + "## 変更履歴" + history.trimEnd() + "\n" + entry;
     }
     validateMeta(meta, body);
+    if (kind === "phase-review" && meta.status === "passed") {
+      if (meta.review_stage === "design" || meta.review_stage === "final")
+        check(
+          Array.isArray(meta.adoption_candidate_ids),
+          "Passed review must record adoption_candidate_ids",
+        );
+      if (meta.review_stage === "final")
+        check(
+          Array.isArray(meta.design_replan_candidate_ids),
+          "Passed Plan final review must record design_replan_candidate_ids",
+        );
+    }
     if (kind === "phase-feedback")
       check(
         new RegExp(

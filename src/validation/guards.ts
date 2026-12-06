@@ -415,6 +415,17 @@ export function validateMeta(meta: Fields, body?: string): ContractName {
           "Adoption candidates must be unique scope candidate IDs from a passed Design or Plan final review",
         );
       }
+      if (meta.design_replan_candidate_ids !== undefined) {
+        const ids: string[] = meta.design_replan_candidate_ids;
+        check(
+          meta.review_stage === "final" &&
+            meta.status === "passed" &&
+            Array.isArray(meta.adoption_candidate_ids) &&
+            ids.length === new Set(ids).size &&
+            ids.every((id) => meta.adoption_candidate_ids.includes(id)),
+          "Design replan candidates must be unique selected Plan final candidate IDs",
+        );
+      }
       check(
         equal(
           meta.judgments,
